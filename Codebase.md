@@ -1,0 +1,269 @@
+# Codebase
+
+Layout and services for the `translate-react` repository. Run order and stages: [Workflow](Workflow). Environment variables: [Configuration](Configuration).
+
+## Source tree
+
+```plaintext
+src/
+├── app/                    # translation CLI
+│   ├── main.ts
+│   ├── composition.ts
+│   ├── global.ts
+│   ├── schemas/env.schema.ts
+│   ├── constants/
+│   ├── clients/
+│   ├── services/
+│   │   ├── runner/workflow/
+│   │   ├── translator/
+│   │   ├── github/types.ts
+│   │   └── …
+│   ├── locales/types.ts
+│   └── utils/common.util.ts
+├── ci/                     # GitHub Actions helpers
+│   ├── actions/            # poll-upstream, resolve-matrix
+│   ├── schemas/env.schema.ts
+│   ├── services/upstream/
+│   └── utils/
+└── shared/                 # errors, logger, bare Octokit, shared Zod
+    ├── schemas/
+    ├── constants/
+    ├── clients/octokit/
+    └── utils/
+```
+
+## Import rules
+
+- **`github/`** and **`locales/`** use `@/app/services/github/types` and `@/app/locales/types`. They must not import `@/app/services/runner/`.
+- **`ci/**`** must not import `app/**` runner/composition.
+- **`app/**`** must not import `ci/**`.
+- **`shared/**`** must not import `app/**` or `ci/**`.
+- New singletons belong in [`composition.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/composition.ts).
+
+## Tests and commands
+
+`tests/` mirrors `src/` where practical. CI specs: `tests/ci/schemas/`, `tests/ci/services/upstream/`. Fixtures: `tests/fixtures/md/`.
+
+| Task       | Command              |
+| ---------- | -------------------- |
+| Run        | `bun run start`      |
+| Dev        | `bun run dev`        |
+| Test       | `bun run test`       |
+| Type check | `bun run type-check` |
+| Lint       | `bun run lint`       |
+
+## System overview
+
+[`main.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/main.ts) imports `runnerService` from [`composition.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/composition.ts). **RunnerService** drives GitHub, translator, language detector, and cache (see [Workflow](Workflow)). **GitHubService** and **TranslatorService** call the GitHub REST API and the configured LLM endpoint. Errors reach [`handleTopLevelError`](https://github.com/NivaldoFarias/translate-react/blob/main/src/shared/errors/error.helpers.ts) in `main.ts` (Pino, then `process.exit(1)`).
+
+```mermaid
+graph TB
+    subgraph "Entry Point"
+        CLI[CLI / main.ts]
+        Comp[composition.ts]
+    end
+
+    subgraph "Orchestration Layer"
+        Runner[Runner Service]
+    end
+
+    subgraph "Domain Services"
+        GitHub[GitHub Service]
+        Translator[Translator Service]
+        LangDetector[Language Detector]
+        Cache[Cache Service]
+        CommentBuilder[Comment Builder]
+    end
+
+    subgraph "Cross-Cutting Concerns"
+        ErrorHandler[Top-Level Error Handler]
+        Logger[Pino Logger]
+    end
+
+    subgraph "External Systems"
+        GitHubAPI[GitHub REST API]
+        LLMAPI[LLM API<br/>OpenAI/OpenRouter]
+    end
+
+    CLI --> Comp
+    Comp --> Runner
+    Runner --> GitHub
+    Runner --> Translator
+    Runner --> LangDetector
+    Runner --> Cache
+
+    GitHub --> GitHubAPI
+    Translator --> LLMAPI
+    Translator --> LangDetector
+
+    CLI -.-> ErrorHandler
+    ErrorHandler --> Logger
+
+    classDef entryPoint fill:#e1f5fe,stroke:#0277bd,stroke-width:2px
+    classDef orchestration fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
+    classDef domain fill:#e8f5e9,stroke:#388e3c,stroke-width:2px
+    classDef external fill:#fff3e0,stroke:#f57c00,stroke-width:2px
+    classDef crossCutting fill:#fce4ec,stroke:#c2185b,stroke-width:2px
+
+    class CLI entryPoint
+    class Runner orchestration
+    class GitHub,Translator,LangDetector,Cache,CommentBuilder domain
+    class GitHubAPI,LLMAPI external
+    class ErrorHandler,Logger crossCutting
+```
+
+## Service architecture
+
+A single **GitHubService** exposes all GitHub operations, internally composing three implementation classes:
+
+```mermaid
+classDiagram
+    class GitHubService {
+        -repository: GitHubRepository
+        -content: GitHubContent
+        -branch: GitHubBranch
+    }
+    class GitHubRepository {
+        +getDefaultBranch()
+        +getRepositoryTree()
+        +syncFork()
+    }
+    class GitHubContent {
+        +getFileContent()
+        +createOrUpdatePullRequest()
+        +commitTranslation()
+    }
+    class GitHubBranch {
+        +createOrGetTranslationBranch()
+        +cleanupBranch()
+    }
+    GitHubService *-- GitHubRepository
+    GitHubService *-- GitHubContent
+    GitHubService *-- GitHubBranch
+```
+
+## Core services
+
+### Runner Service
+
+Code under `src/app/services/runner/`. [`RunnerService.run()`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/runner/runner.service.ts) keeps `RunnerState` in memory and delegates to workflow stages in [`runner/workflow/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/runner/workflow) (discovery, batch, PR). Details: [Workflow](Workflow).
+
+### Shared workflow types
+
+[`github/types.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/github/types.ts) and [`locales/types.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/types.ts) hold cross-cutting DTOs (`ProcessedFileResult`, tree items, PR status, workflow statistics). **GitHub** and **locales** share these modules; they do not import `runner/`.
+
+### GitHub Service
+
+Single public API (`services/github/`) for all GitHub operations. Internally composes three classes:
+
+- **GitHubRepository**: Fork sync, tree fetching (`.md` in `src/`), token verification, translation guidelines retrieval
+- **GitHubContent**: Upstream default-branch source reads (`getFile`), PR listing/create/update (with retried PR file lists), commits (branch-tip `sha` before contents API writes), progress-issue comments
+- **GitHubBranch**: Translation branch creation (`translate/{file-path}`), cleanup, deletion
+
+Public methods delegate to the appropriate internal class.
+
+### Translator Service
+
+[`TranslatorService`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/translator.service.ts) coordinates translation. Supporting code lives alongside it:
+
+- [`translation-file.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/translation-file.ts) — file entity
+- [`pipeline/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/pipeline) — validation retry loop
+- [`llm/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/llm) — prompts, [`TranslationLlmClient`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/llm/translation-llm.client.ts) (OpenAI + retries)
+- [`validation/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/validation) — post-translation guards
+- [`postprocess/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/postprocess) — cleanup and chunk reassembly
+- [`chunking/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/chunking) — token limits and markdown splitting
+- [`markdown/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/markdown) — frontmatter, fence cleanup, regexes
+
+```mermaid
+graph LR
+    A[Input] --> B{Optional large-fence mask}
+    B --> C{Size Check}
+    C -->|under limit| D[Direct Translation]
+    C -->|over limit| E[Markdown chunking]
+    E --> F[Translate chunks in parallel]
+    F --> G[Reassemble]
+    D --> H[Restore fences if masked]
+    G --> H
+    H --> I[Post-translation guards]
+    I --> J[Output]
+```
+
+**Large-fence masking (optional, env-driven):** Fenced blocks whose tiktoken estimate meets `MASK_VERBATIM_LARGE_FENCES_MIN_TOKENS` can be replaced by short HTML comment placeholders before any LLM call, then restored from the original source so structure and validators still see real fences. Disabled by default; see [`markdown-verbatim-fences.util.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/utils/markdown-verbatim-fences.util.ts).
+
+**Content chunking** (when input exceeds the safe token budget in [`ChunksManager`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunks.manager.ts)): LangChain `MarkdownTextSplitter`, then parallel chunk translation and reassembly (`CHUNKS` in [`chunking.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunking.constants.ts)).
+
+**Post-translation validation:** Guards in `validation/guards/`; failures feed retry hints through `TranslationPipelineManager`.
+
+**Translation guidelines**: Loaded from upstream `GLOSSARY.md`, passed to LLM as system instruction.
+
+### Language Detector Service
+
+Statistical language detection (`services/language-detector/language-detector.service.ts`) using Compact Language Detector (CLD).
+
+**Detection Flow:**
+
+1. Check content length (skip if below minimum)
+2. Run CLD detection
+3. Verify reliability and confidence (> 80%)
+4. Calculate translation ratio: `targetScore / (targetScore + sourceScore)`
+5. Mark as translated if `ratio > 0.5`
+
+This ratio-based approach handles mixed-language content (code examples, technical terms) better than binary detection.
+
+### Cache Service
+
+In-memory caching (`services/cache/`) for runtime-scoped data.
+
+- **CacheService**: Generic TTL cache with O(1) lookups, batch operations, composite key support (`filename:contentHash`)
+
+## Error handling
+
+**ApplicationError** covers domain workflow failures (empty file, validation exhausted, and similar). It carries `ErrorCode`, an operation name, and optional metadata. Inner code rethrows `ApplicationError` unchanged; Octokit and OpenAI errors usually bubble to the boundary.
+
+**Top-level handler** (`main.ts` via `handleTopLevelError`):
+
+- **ApplicationError**: logs code, operation, message, metadata
+- **RequestError** (Octokit): logs as GitHub API error with status, request ID
+- **APIError** (OpenAI): logs as LLM API error with status, type
+- Other errors: logs message and stack
+
+All errors result in `process.exit(1)`.
+
+## Design patterns
+
+- **Runner**: `BaseRunnerService` holds state and workflow-stage helpers; `RunnerService` implements `run()`
+- **GitHub**: `GitHubService` composes repository, content, and branch helpers behind one facade
+- **Translator**: `TranslatorService` orchestrates; `TranslationLlmClient` owns transport; guards are pluggable under `validation/guards/`
+
+## Dependency injection
+
+[`composition.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/composition.ts) wires service singletons. `main.ts` imports `runnerService` from there. Dependencies are passed via typed constructor arguments. Tests inject mocks via constructors:
+
+```typescript
+const service = new RunnerService({
+	github: createMockGitHubService(),
+	translator: createMockTranslatorService(),
+});
+```
+
+Mock factories live in `tests/mocks/`.
+
+## Performance considerations
+
+**Batch Processing**: Configurable batch size balances throughput, resource usage, and error isolation.
+
+**Parallelization Strategy**:
+
+| Operation             | Strategy                     |
+| --------------------- | ---------------------------- |
+| File content fetching | Batch of 10 concurrent       |
+| Language detection    | Sequential (CPU-bound)       |
+| Translation           | Sequential (rate-limited)    |
+| PR creation           | Sequential (avoid conflicts) |
+
+**Memory**: Streaming content processing, GC after each batch, lazy translation guidelines loading.
+
+## References
+
+- [Workflow](Workflow) — Call order, stages, forks, releases
+- [Configuration](Configuration) — Environment variables and troubleshooting
