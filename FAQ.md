@@ -2,7 +2,7 @@
 
 ## Where is the full documentation?
 
-On this wiki. The repository [README](https://github.com/NivaldoFarias/translate-react/blob/main/README.md) is the entry hub with links here.
+This wiki holds operator and maintainer depth. The [repository README](https://github.com/NivaldoFarias/translate-react/blob/main/README.md) is the entry hub: **How it works**, quick start, prerequisites, and links here. See also the README [Documentation](https://github.com/NivaldoFarias/translate-react/blob/main/README.md#documentation) table.
 
 ## Where are environment variable tables?
 
@@ -25,10 +25,22 @@ Use `tests/integration/workflow.integration.spec.ts` with mocked GitHub. See [Wo
 - **Maintainer**: reviews translation PRs → [For React Docs Maintainers](For-React-Docs-Maintainers)
 - **Operator**: fork Actions, secrets, polling → [Workflow — Operating translate-react (forks)](Workflow#operating-translate-react-forks)
 
+## How do I report a bug or request a feature?
+
+Open an issue on [translate-react](https://github.com/NivaldoFarias/translate-react/issues/new/choose). Use **Bug report** for failures (include tool version, surface, and locale). Use **Feature request** for enhancements or new locales. Security issues: [GitHub Security Advisories](https://github.com/NivaldoFarias/translate-react/security/advisories/new) or [`SECURITY.md`](https://github.com/NivaldoFarias/translate-react/blob/main/SECURITY.md).
+
+## How do I sponsor the project?
+
+[Sponsor on GitHub](https://github.com/sponsors/NivaldoFarias). The repository [FUNDING.yml](https://github.com/NivaldoFarias/translate-react/blob/main/.github/FUNDING.yml) drives the **Sponsor** button on the main repo.
+
+## Where is the Code of Conduct?
+
+[`CODE_OF_CONDUCT.md`](https://github.com/NivaldoFarias/translate-react/blob/main/CODE_OF_CONDUCT.md) in the main repository.
+
 ## Is 1.0 the current release goal?
 
 No. The project is `0.x` until `reactjs` org maintainers can install the bot on a locale repo with minimal setup. See [Workflow — Stable 1.x expectations](Workflow#stable-1x-expectations).
 
 ## Where did `docs/` go?
 
-Content moved to this wiki (drafts in `.cursor/wiki/` until published). `CHANGELOG.md` and `SECURITY.md` stay in the repo.
+Content moved to this wiki (drafts in `.cursor/wiki/` until published). `CHANGELOG.md`, `SECURITY.md`, and `CODE_OF_CONDUCT.md` stay in the repo.

@@ -6,7 +6,7 @@ Environment variables are validated at runtime with Zod. Source of truth:
 - Defaults: [`src/app/constants/environment.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/constants/environment.constants.ts)
 - Local template: [`.env.example`](https://github.com/NivaldoFarias/translate-react/blob/main/.env.example)
 
-CLI reads `.env`. Fork workflows use GitHub secrets and variables ([Workflow — Operating translate-react (forks)](Workflow#operating-translate-react-forks)). Poll and resolve scripts use [`src/ci/schemas/env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/schemas/env.schema.ts).
+**Production path:** fork GitHub Actions workflows use secrets and variables ([Workflow — Operating translate-react (forks)](Workflow#operating-translate-react-forks)). **Local development:** the CLI reads `.env` from the repo root (`bun run dev` / `bun start`). Poll and resolve scripts use [`src/ci/schemas/env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/schemas/env.schema.ts).
 
 ## Required environment variables
 

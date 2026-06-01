@@ -80,13 +80,13 @@ Translation runs only when an upstream React docs repository (`reactjs/<lang>.re
 
 ### Components
 
-| Piece                                                                                                                                   | Role                                                                           |
-| --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| [`.github/upstream-locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/upstream-locales.json)             | Registry of locales, upstream/fork repo names, and guidelines file             |
-| [`.github/workflows/upstream-poll.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/upstream-poll.yml) | Scheduled poll (every 6 hours) and optional `workflow_dispatch` dry run        |
-| [`.github/workflows/workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml)           | Reusable translation workflow (`workflow_call`) and manual `workflow_dispatch` |
-| [`src/ci/actions/poll-upstream.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/actions/poll-upstream.ts)         | Compares upstream SHAs to repository variables; outputs a matrix               |
-| [`src/ci/actions/resolve-matrix.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/actions/resolve-matrix.ts)       | Builds a matrix for manual runs (optional `--langs` via `citty`)               |
+| Piece                                                                                                                             | Role                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json)                         | Registry of locales, upstream/fork repo names, and guidelines file             |
+| [`.github/workflows/poll.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/poll.yml)             | Scheduled poll (every 6 hours) and optional `workflow_dispatch` dry run        |
+| [`.github/workflows/workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml)     | Reusable translation workflow (`workflow_call`) and manual `workflow_dispatch` |
+| [`src/ci/actions/poll-upstream.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/actions/poll-upstream.ts)   | Compares upstream SHAs to repository variables; outputs a matrix               |
+| [`src/ci/actions/resolve-matrix.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/actions/resolve-matrix.ts) | Builds a matrix for manual runs (optional `--langs` via `citty`)               |
 
 ```mermaid
 flowchart TD
@@ -109,16 +109,16 @@ If a translation run fails, the variable is left unchanged so the next poll stil
 
 ### Triggers
 
-| Trigger                             | Workflow            | Behaviour                                                                     |
-| ----------------------------------- | ------------------- | ----------------------------------------------------------------------------- |
-| Cron `0 */6 * * *`                  | `upstream-poll.yml` | Poll all locales; call translation only for changed upstreams                 |
-| Manual **Poll upstream React docs** | `upstream-poll.yml` | Same poll; enable **dry run** to log changes without starting translation     |
-| Manual **Run Translation Workflow** | `workflow.yml`      | Skip poll; run `ci:resolve-matrix` for `langs` input (empty = all configured) |
+| Trigger                             | Workflow       | Behaviour                                                                     |
+| ----------------------------------- | -------------- | ----------------------------------------------------------------------------- |
+| Cron `0 */6 * * *`                  | `poll.yml`     | Poll all locales; call translation only for changed upstreams                 |
+| Manual **Poll upstream React docs** | `poll.yml`     | Same poll; enable **dry run** to log changes without starting translation     |
+| Manual **Run Translation Workflow** | `workflow.yml` | Skip poll; run `ci:resolve-matrix` for `langs` input (empty = all configured) |
 
 ### Adding a locale
 
 1. Fork `reactjs/<lang>.react.dev` and install the bot on the fork.
-2. Add one object to [`.github/upstream-locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/upstream-locales.json).
+2. Add one object to [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json).
 3. No workflow matrix edit is required; the next poll or manual run picks up the new row.
 
 ### Local commands
@@ -139,7 +139,7 @@ The translation workflow needs `actions: write` on `GITHUB_TOKEN` (or the bot to
 
 ## Operating translate-react (forks)
 
-No hosted backend: you set `LLM_API_KEY` (OpenAI-compatible API) and pay or quota-manage with the provider. Translation Actions use the [translate-react bot app](https://github.com/apps/translate-react-bot); secrets such as `BOT_APP_ID`, `BOT_PRIVATE_KEY`, `LLM_API_KEY`, optional `GH_PAT_TOKEN` / `OPENAI_PROJECT_ID`, and variables such as `LLM_MODEL` are wired in [`.github/workflows/workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml) and [`.github/workflows/upstream-poll.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/upstream-poll.yml). Review PRs on the locale fork; note this tool’s version (logs, `package.json`, or CI ref) when comparing runs.
+No hosted backend: you set `LLM_API_KEY` (OpenAI-compatible API) and pay or quota-manage with the provider. Translation Actions use the [translate-react bot app](https://github.com/apps/translate-react-bot); secrets such as `BOT_APP_ID`, `BOT_PRIVATE_KEY`, `LLM_API_KEY`, optional `GH_PAT_TOKEN` / `OPENAI_PROJECT_ID`, and variables such as `LLM_MODEL` are wired in [`.github/workflows/workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml) and [`.github/workflows/poll.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/poll.yml). Review PRs on the locale fork; note this tool’s version (logs, `package.json`, or CI ref) when comparing runs.
 
 Rate and cost knobs: [`src/app/constants/`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/constants/), [`src/app/schemas/env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/schemas/env.schema.ts) — e.g. `LLM_MAX_REQUESTS_PER_MINUTE`, `MAX_LLM_CONCURRENCY`, `MAX_RETRY_ATTEMPTS`, `BATCH_SIZE`, `MASK_VERBATIM_LARGE_FENCES`.
 
@@ -156,7 +156,7 @@ CI on `main` / `dev` fails if `package.json` `version` does not appear as a `## 
 1. Edit [`CHANGELOG.md`](https://github.com/NivaldoFarias/translate-react/blob/main/CHANGELOG.md) (`[Unreleased]` then new dated section).
 2. Bump `version` in [`package.json`](https://github.com/NivaldoFarias/translate-react/blob/main/package.json).
 3. `git tag -a vX.Y.Z -m "vX.Y.Z"` and `git push origin vX.Y.Z`.
-4. GitHub **Release** from that tag; paste the changelog slice into the description.
+4. Create a GitHub **Release** from that tag (not only the tag); paste the changelog slice into the description. Fork operators pin releases in workflow YAML; the README release badge resolves once at least one release exists.
 
 Rough bump rules: **patch** — fixes / internal prompts, same env contract; **minor** — new optional env or backward-compatible behavior; **major** — breaking env or workflow contract.
 
@@ -173,7 +173,8 @@ Check occasionally alongside workflow YAML (`permissions` in [`.github/workflows
 - **Actions → General** — `GITHUB_TOKEN` default permission (read vs write); fork workflow approval; log/artifact retention.
 - **Rulesets / branch protection** — CI required on default branch; force-push policy.
 - **Secrets and variables** — secrets for keys; variables for defaults (`LLM_MODEL`, `BUN_VERSION`, optional `HEADER_APP_*`); use **environments** with protection rules if you gate `development` / `production` runs.
-- **Security** — Dependabot / secret scanning if available; reporting per [`SECURITY.md`](https://github.com/NivaldoFarias/translate-react/blob/main/SECURITY.md).
+- **Security** — Dependabot is configured in [`.github/dependabot.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/dependabot.yml) (weekly `npm` and `github-actions` updates on this repo). Enable secret scanning on your fork if available; report issues per [`SECURITY.md`](https://github.com/NivaldoFarias/translate-react/blob/main/SECURITY.md).
+- **Community** — Issue templates, PR template, [`CODE_OF_CONDUCT.md`](https://github.com/NivaldoFarias/translate-react/blob/main/CODE_OF_CONDUCT.md), and [`.github/CODEOWNERS`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/CODEOWNERS) live in the main repository.
 - **Collaborators** — Who approves external fork workflow runs; who edits secrets.
 
 ## Execution Stages
@@ -373,7 +374,7 @@ When `FileDiscoveryManager.discoverFiles` returns zero files (for example every 
 
 ## Wiki review backlog
 
-Most of this page was proof-read when it lived in `docs/`. Trim or rewrite only where behavior drifted.
+Internal checklist — trim or rewrite when behavior drifts.
 
 - [ ] Stage 3 — fork sync vs upstream default branch (wording vs `getFile` source)
 - [ ] Stage 4 — conflict PR kept in queue vs `> [!IMPORTANT]` in new PR body

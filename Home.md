@@ -1,8 +1,17 @@
 # translate-react
 
-Docs for the [translate-react](https://github.com/NivaldoFarias/translate-react) CLI and GitHub Actions workflows.
+**Translate react.dev locale repos when upstream changes.**
 
-Release notes and security: [CHANGELOG](https://github.com/NivaldoFarias/translate-react/blob/main/CHANGELOG.md), [SECURITY](https://github.com/NivaldoFarias/translate-react/blob/main/SECURITY.md). Code changes: [CONTRIBUTING](https://github.com/NivaldoFarias/translate-react/blob/main/CONTRIBUTING.md).
+When react.dev changes in English, [translate-react](https://github.com/NivaldoFarias/translate-react) polls upstream, translates changed pages with an LLM (structure and code samples preserved), and opens review-ready PRs on locale forks via the [translate-react bot](https://github.com/apps/translate-react-bot). Setup and badges: [repository README — How it works](https://github.com/NivaldoFarias/translate-react#how-it-works).
+
+## Start here
+
+| You are…                                | Read                                                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Configuring a fork or GitHub Actions    | [Configuration](Configuration), [Workflow — Operating forks](Workflow#operating-translate-react-forks) |
+| Reviewing a bot PR on a locale repo     | [For React Docs Maintainers](For-React-Docs-Maintainers)                                               |
+| Understanding run order, polling, or CI | [Workflow](Workflow)                                                                                   |
+| Exploring `src/` layout and services    | [Codebase](Codebase)                                                                                   |
 
 ## Pages
 
@@ -13,6 +22,11 @@ Release notes and security: [CHANGELOG](https://github.com/NivaldoFarias/transla
 | [Workflow](Workflow)                                     | Run order, CI, forks, polling     |
 | [Codebase](Codebase)                                     | `src/` layout and services        |
 | [FAQ](FAQ)                                               | Short answers                     |
+
+## Repository links
+
+- [CHANGELOG](https://github.com/NivaldoFarias/translate-react/blob/main/CHANGELOG.md) · [SECURITY](https://github.com/NivaldoFarias/translate-react/blob/main/SECURITY.md) · [CONTRIBUTING](https://github.com/NivaldoFarias/translate-react/blob/main/CONTRIBUTING.md) · [CODE_OF_CONDUCT](https://github.com/NivaldoFarias/translate-react/blob/main/CODE_OF_CONDUCT.md)
+- [Sponsor](https://github.com/sponsors/NivaldoFarias) · [Issues](https://github.com/NivaldoFarias/translate-react/issues)
 
 ## Links
 

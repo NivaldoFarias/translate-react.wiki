@@ -28,10 +28,11 @@ Run summaries are posted on the **translate-react runner** repository (not on th
 
 ## Tool issues
 
-Report on [translate-react issues](https://github.com/NivaldoFarias/translate-react/issues) with:
+Use the [Bug report](https://github.com/NivaldoFarias/translate-react/issues/new?template=bug_report.yml) issue template on translate-react. Include:
 
 - Link to the locale PR
 - Tool version from the PR body or Actions log
 - Locale and file path if relevant
+- Surface (Actions vs local CLI) and logs when you have them
 
-See also [FAQ](FAQ).
+Security concerns: [`SECURITY.md`](https://github.com/NivaldoFarias/translate-react/blob/main/SECURITY.md). See also [FAQ](FAQ).

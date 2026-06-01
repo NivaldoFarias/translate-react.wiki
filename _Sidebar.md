@@ -28,3 +28,5 @@
 ---
 
 - [Repository README](https://github.com/NivaldoFarias/translate-react#start-here)
+- [How it works (README)](https://github.com/NivaldoFarias/translate-react#how-it-works)
+- [Sponsor](https://github.com/sponsors/NivaldoFarias)

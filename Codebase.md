@@ -1,6 +1,6 @@
 # Codebase
 
-Layout and services for the `translate-react` repository. Run order and stages: [Workflow](Workflow). Environment variables: [Configuration](Configuration).
+Layout and services for the `translate-react` repository. Run order and stages: [Workflow](Workflow). Environment variables: [Configuration](Configuration). Community files (Dependabot, issue/PR templates, funding, code of conduct): [Workflow — GitHub repository settings (maintainers)](Workflow#github-repository-settings-maintainers).
 
 ## Source tree
 
@@ -35,9 +35,9 @@ src/
 ## Import rules
 
 - **`github/`** and **`locales/`** use `@/app/services/github/types` and `@/app/locales/types`. They must not import `@/app/services/runner/`.
-- **`ci/**`** must not import `app/**` runner/composition.
-- **`app/**`** must not import `ci/**`.
-- **`shared/**`** must not import `app/**` or `ci/**`.
+- **`ci/**`** must not import `app/\*\*` runner/composition.
+- **`app/**`** must not import `ci/\*\*`.
+- **`shared/**`** must not import `app/**`or`ci/**`.
 - New singletons belong in [`composition.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/composition.ts).
 
 ## Tests and commands
