@@ -151,12 +151,12 @@ For a real LLM pass with mocked GitHub, use [`tests/integration/workflow.integra
 
 Semver is [`package.json`](https://github.com/NivaldoFarias/translate-react/blob/main/package.json) `version` (OpenRouter title defaults use `name` + `version` from there; see [`src/app/constants/`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/constants/)).
 
-CI on `main` / `dev` fails if `package.json` `version` does not appear as a `## [version]` heading in [`CHANGELOG.md`](https://github.com/NivaldoFarias/translate-react/blob/main/CHANGELOG.md) (see [`.github/workflows/ci.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/ci.yml)).
+Accumulate entries under `## [Unreleased]` in [`CHANGELOG.md`](https://github.com/NivaldoFarias/translate-react/blob/main/CHANGELOG.md) during development. CI on `main` / `dev` fails a bumped `package.json` `version` whose section lacks a date, footer link, or entries (see [`.github/workflows/ci.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/ci.yml) → `ci:verify-changelog`).
 
-1. Edit [`CHANGELOG.md`](https://github.com/NivaldoFarias/translate-react/blob/main/CHANGELOG.md) (`[Unreleased]` then new dated section).
-2. Bump `version` in [`package.json`](https://github.com/NivaldoFarias/translate-react/blob/main/package.json).
-3. `git tag -a vX.Y.Z -m "vX.Y.Z"` and `git push origin vX.Y.Z`.
-4. Create a GitHub **Release** from that tag (not only the tag); paste the changelog slice into the description. Fork operators pin releases in workflow YAML; the README release badge resolves once at least one release exists.
+1. `bun run release:draft` — print a grouped draft (from [`cliff.toml`](https://github.com/NivaldoFarias/translate-react/blob/main/cliff.toml)) of commits since the last tag; condense it into `## [Unreleased]`.
+2. `bun run release:prepare patch|minor|major` — bump [`package.json`](https://github.com/NivaldoFarias/translate-react/blob/main/package.json) and promote `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` with a footer link (no git tag).
+3. Open a `dev` → `main` PR titled `release X.Y.Z`.
+4. Merge. [`.github/workflows/release.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/release.yml) tags the merge commit `vX.Y.Z` and publishes the GitHub Release from the curated changelog section (plus GitHub's auto PR list). It runs with the built-in `GITHUB_TOKEN` (`contents: write`); non-release merges are a no-op, and the workflow's manual trigger re-runs a backfill. Fork operators pin releases in workflow YAML; the README release badge resolves once at least one release exists.
 
 Rough bump rules: **patch** — fixes / internal prompts, same env contract; **minor** — new optional env or backward-compatible behavior; **major** — breaking env or workflow contract.
 
