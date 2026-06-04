@@ -22,6 +22,9 @@
 
 - [Operating forks](Workflow#operating-translate-react-forks)
 - [Upstream polling](Workflow#automated-upstream-polling)
+- [Adding a locale](Workflow#adding-a-locale)
+- [Concurrency](Workflow#translation-workflow-concurrency)
+- [Parallel capacity](Workflow#parallel-matrix-locales--capacity)
 - [Local LLM exercise](Workflow#local-llm-exercise-integration-tests)
 - [Troubleshooting](Configuration#troubleshooting)
 

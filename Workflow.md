@@ -8,6 +8,9 @@ Detailed breakdown of the translation workflow: execution stages, data flow, and
 - [Overview](#overview)
   - [Actual `run()` order](#actual-run-order)
 - [Automated upstream polling](#automated-upstream-polling)
+  - [Translation workflow concurrency](#translation-workflow-concurrency)
+  - [Parallel matrix locales — capacity](#parallel-matrix-locales--capacity)
+  - [Adding a locale](#adding-a-locale)
 - [Operating translate-react (forks)](#operating-translate-react-forks)
 - [Releases and semantic versioning](#releases-and-semantic-versioning)
 - [Stable 1.x expectations](#stable-1x-expectations)
@@ -115,11 +118,53 @@ If a translation run fails, the variable is left unchanged so the next poll stil
 | Manual **Poll upstream React docs** | `poll.yml`     | Same poll; enable **dry run** to log changes without starting translation     |
 | Manual **Run Translation Workflow** | `workflow.yml` | Skip poll; run `ci:resolve-matrix` for `langs` input (empty = all configured) |
 
+### Translation workflow concurrency
+
+Concurrency applies at the **matrix job** level in [`workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml), not across the whole workflow run.
+
+| Scope | Group | `cancel-in-progress` | Effect |
+| ----- | ----- | -------------------- | ------ |
+| Each matrix locale job | `translation-<lang>-<ref>` | `true` | A newer run for the **same locale** on the **same ref** cancels the in-flight job for that locale only. |
+| Sibling locales in one run | — | — | `pt-br` and `ru` jobs in the same workflow run are independent; one locale starting another run does not cancel the other. |
+| Poll job | `upstream-poll-<ref>` | `false` | A overlapping scheduled or manual poll does not abort SHA detection mid-run. |
+
+**Manual vs poll:** Poll and manual translation both call the same reusable workflow. A manual **Run Translation Workflow** while a poll-triggered run is in flight can still cancel **matching locale** jobs (same `translation-<lang>-<ref>` group), but not jobs for other locales.
+
+**Verify (manual):** Dispatch with `langs: pt-br,ru`, then start a second dispatch with `langs: pt-br` only. Expect the first run’s `pt-br` job to cancel; the first run’s `ru` job should keep running.
+
+### Parallel matrix locales — capacity
+
+When poll fans out to several changed upstreams, GitHub runs one matrix job per locale in parallel. Each job reads the same repository variables (`MAX_LLM_CONCURRENCY`, `LLM_MODEL`, and so on) from the selected environment.
+
+**Effective LLM load (approximate):**
+
+```text
+parallel_locale_jobs × MAX_LLM_CONCURRENCY
+```
+
+Example: two locales and `MAX_LLM_CONCURRENCY: 4` → up to eight concurrent LLM requests across runners. Defaults suit a single locale; see [Configuration — Parallel matrix locales](Configuration#parallel-matrix-locales--capacity) for knobs and suggested environment values.
+
+**Workflow timeouts** ([`workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml)): job `timeout-minutes: 130`, translation step `120`. A slow locale does not extend the limit for siblings; each matrix job has its own clock.
+
+**When to stagger instead of fan-out:**
+
+- Poll returns multiple changed locales and you hit LLM rate limits or OpenRouter free-tier caps → lower concurrency and/or set `LLM_MAX_REQUESTS_PER_MINUTE`, or run `workflow_dispatch` with `langs: pt-br`, then `ru`, while debugging.
+- First week with two production locales → prefer manual single-locale runs until quotas are understood.
+
+**GitHub API pressure:** Each job uses the bot token (and optional `GH_PAT_TOKEN` on `403`). Symptoms: rate-limit errors in logs; ensure PAT fallback is documented in [Configuration](Configuration#github-configuration).
+
 ### Adding a locale
 
-1. Fork `reactjs/<lang>.react.dev` and install the bot on the fork.
-2. Add one object to [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json).
-3. No workflow matrix edit is required; the next poll or manual run picks up the new row.
+Checklist for enabling a new locale in this repository and on your fork (no codegen; edit files by hand).
+
+- [ ] **Upstream and fork:** Fork [`reactjs/<lang>.react.dev`](https://github.com/reactjs) (not `en.react.dev`). Install the [translate-react bot](https://github.com/apps/translate-react-bot) on the fork with write access.
+- [ ] **Registry:** Add one object to [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json) (`lang`, `upstream_owner`, `upstream_name`, `fork_name`, optional `translation_guidelines_file`). Poll compares each locale’s **own** upstream default branch SHA to `UPSTREAM_SHA_<LANG>` (hyphens → underscores). Leave the variable unset until the first successful run; unset is treated as “changed” on the next poll. See [Stored SHAs](#stored-shas).
+- [ ] **Locale module:** Add `src/app/locales/<lang>.locale.ts` (copy an existing locale as a template) and export it from [`src/app/locales/index.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/index.ts).
+- [ ] **LocaleService:** Register the definition in [`localeRegistry`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/locale/locale.service.ts) keyed by the locale id.
+- [ ] **Parity test:** Run `bun test tests/ci/locale-registry-parity.spec.ts` (or full `bun test`). It enforces `.github/locales.json` ↔ `LocaleService` parity.
+- [ ] **Fork Actions:** Configure secrets and variables on the repo that runs workflows ([Operating translate-react (forks)](#operating-translate-react-forks)). No edit to the workflow matrix YAML is required; poll and `ci:resolve-matrix` read the registry.
+- [ ] **Upstream issue (optional but recommended):** Ensure an open **Translation Progress** issue exists on the locale upstream repo (title contains `Translation Progress`). The runner posts compiled results there when PRs are opened ([Stage 6](#stage-6-progress-reporting)).
+- [ ] **Dry run:** `workflow_dispatch` → **Run Translation Workflow**, `environment: development`, `langs: <code>`. Or locally: `bun run ci:resolve-matrix --langs <code>` with `GH_TOKEN` and `GITHUB_OUTPUT` set (see below).
 
 ### Local commands
 
@@ -141,7 +186,7 @@ The translation workflow needs `actions: write` on `GITHUB_TOKEN` (or the bot to
 
 No hosted backend: you set `LLM_API_KEY` (OpenAI-compatible API) and pay or quota-manage with the provider. Translation Actions use the [translate-react bot app](https://github.com/apps/translate-react-bot); secrets such as `BOT_APP_ID`, `BOT_PRIVATE_KEY`, `LLM_API_KEY`, optional `GH_PAT_TOKEN` / `OPENAI_PROJECT_ID`, and variables such as `LLM_MODEL` are wired in [`.github/workflows/workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml) and [`.github/workflows/poll.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/poll.yml). Review PRs on the locale fork; note this tool’s version (logs, `package.json`, or CI ref) when comparing runs.
 
-Rate and cost knobs: [`src/app/constants/`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/constants/), [`src/app/schemas/env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/schemas/env.schema.ts) — e.g. `LLM_MAX_REQUESTS_PER_MINUTE`, `MAX_LLM_CONCURRENCY`, `MAX_RETRY_ATTEMPTS`, `BATCH_SIZE`, `MASK_VERBATIM_LARGE_FENCES`.
+Rate and cost knobs: [Configuration](Configuration) and [Parallel matrix locales — capacity](#parallel-matrix-locales--capacity) (multi-locale Actions runs).
 
 ## Local LLM exercise (integration tests)
 

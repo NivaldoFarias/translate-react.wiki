@@ -95,6 +95,27 @@ Optional; used for workflow run links in PR bodies and progress comments:
 
 </details>
 
+## Parallel matrix locales — capacity
+
+When [poll](Workflow#automated-upstream-polling) starts translation for more than one changed locale, GitHub runs matrix jobs in parallel. Each job uses the same environment variables from the workflow run. Tune these on the fork (repository variables or **development** / **production** environments) before adding a third locale.
+
+| Variable | Default | Role in parallel runs |
+| -------- | ------- | --------------------- |
+| `MAX_LLM_CONCURRENCY` | `4` | Concurrent in-flight LLM calls **per matrix job**. Effective peak ≈ `locales_in_matrix × MAX_LLM_CONCURRENCY`. |
+| `LLM_MAX_REQUESTS_PER_MINUTE` | `0` (off) | Rolling per-minute cap **per job**; set when OpenRouter or provider returns 429. Schema JSDoc in [`env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/schemas/env.schema.ts) notes free-tier models (~15–16 req/min): keep `MAX_LLM_CONCURRENCY` at `1` and enable this limit. |
+| `BATCH_SIZE` | `1` | Files processed in parallel inside one job (usually leave at `1` for large pages). |
+| `MAX_RETRY_ATTEMPTS` | `3` | Retries per LLM request (validation retries are separate). |
+| `GH_REQUEST_TIMEOUT` | `30000` | GitHub REST timeout (ms) per request. |
+
+**Suggested environment presets (wiki only; set in GitHub Settings):**
+
+| Environment | Locales running together | Starting point |
+| ----------- | ------------------------ | -------------- |
+| `development` | 1 (manual `langs`) | Defaults (`MAX_LLM_CONCURRENCY: 4`, `LLM_MAX_REQUESTS_PER_MINUTE: 0`) |
+| `production` | 2+ from poll | `MAX_LLM_CONCURRENCY: 2`, `LLM_MAX_REQUESTS_PER_MINUTE: 15` on OpenRouter free models; raise only after observing headroom |
+
+Workflow job and step timeouts: [Workflow — Parallel matrix locales](Workflow#parallel-matrix-locales--capacity). Staggering via manual `langs` is documented there.
+
 ## Troubleshooting
 
 ### Common issues
@@ -103,7 +124,8 @@ Optional; used for workflow run links in PR bodies and progress comments:
 | ------------------------------------------------------- | ------------------------------------------------------------------ |
 | `GH_TOKEN: String must contain at least 1 character(s)` | Set `GH_TOKEN` and `LLM_API_KEY` in `.env`                         |
 | GitHub API error (`404` / `403` / `429`)                | Verify repository and token scope; tool auto-retries on rate limit |
-| LLM API error (quota / rate limit)                      | Check API credits; switch providers via `LLM_API_BASE_URL`         |
+| LLM API error (quota / rate limit)                      | Check API credits; lower `MAX_LLM_CONCURRENCY` or set `LLM_MAX_REQUESTS_PER_MINUTE`; see [Parallel matrix locales](#parallel-matrix-locales--capacity) |
+| Many locales in one poll run                            | Same as above; or run `workflow_dispatch` with one `langs` value at a time |
 
 ### Debug mode
 
