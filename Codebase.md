@@ -150,7 +150,7 @@ Code under `src/app/services/runner/`. [`RunnerService.run()`](https://github.co
 
 ### Shared workflow types
 
-[`github/types.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/github/types.ts) and [`locales/types.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/types.ts) hold cross-cutting DTOs (`ProcessedFileResult`, tree items, PR status, workflow statistics). **GitHub** and **locales** share these modules; they do not import `runner/`.
+[`github/types.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/github/types.ts) and [`locales/types.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/types.ts) hold cross-cutting DTOs (`ProcessedFileResult`, `ReviewerValidationNotice`, tree items, PR status, workflow statistics). **GitHub** and **locales** share these modules; they do not import `runner/`.
 
 ### GitHub Service
 
@@ -167,7 +167,7 @@ Public methods delegate to the appropriate internal class.
 [`TranslatorService`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/translator.service.ts) coordinates translation. Supporting code lives alongside it:
 
 - [`translation-file.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/translation-file.ts) — file entity
-- [`pipeline/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/pipeline) — validation retry loop
+- [`pipeline/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/pipeline) — single-pass translate → assemble → validate (`TranslationPipelineManager`)
 - [`llm/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/llm) — prompts, [`TranslationLlmClient`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/llm/translation-llm.client.ts) (OpenAI + retries)
 - [`validation/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/validation) — post-translation guards
 - [`postprocess/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/postprocess) — cleanup and chunk reassembly
@@ -185,16 +185,27 @@ graph LR
     D --> H[Restore fences if masked]
     G --> H
     H --> I[Post-translation guards]
-    I --> J[Output]
+    I --> J{Blocking guards?}
+    J -->|contentRatio / nonEmptyContent| K[Fail workflow]
+    J -->|other guards| L[Ship with reviewerNotices]
+    J -->|clean| M[Output]
+    L --> M
 ```
 
 **Large-fence masking (optional, env-driven):** Fenced blocks whose tiktoken estimate meets `MASK_VERBATIM_LARGE_FENCES_MIN_TOKENS` can be replaced by short HTML comment placeholders before any LLM call, then restored from the original source so structure and validators still see real fences. Disabled by default; see [`markdown-verbatim-fences.util.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/utils/markdown-verbatim-fences.util.ts).
 
 **Content chunking** (when input exceeds the safe token budget in [`ChunksManager`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunks.manager.ts)): LangChain `MarkdownTextSplitter`, then parallel chunk translation and reassembly (`CHUNKS` in [`chunking.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunking.constants.ts)).
 
-**Post-translation validation:** Guards in `validation/guards/`; failures feed retry hints through `TranslationPipelineManager`.
+**Post-translation validation:** Guards in `validation/guards/` run once after assembly. `partitionPostTranslationValidationIssues` splits outcomes:
 
-**Translation guidelines**: Loaded from upstream `GLOSSARY.md`, passed to LLM as system instruction.
+| Class    | Guard ids                                                                                                                  | Effect                                                        |
+| -------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Blocking | `contentRatio`, `nonEmptyContent`                                                                                          | `ApplicationError`; no PR for that file                       |
+| Advisory | `headingsPreserved`, `markdownLinksPreserved`, `frontmatterPreserved`, `fenceFunctionIdentifiers`, `fenceJsxStaticText`, … | PR ships with `reviewerNotices` → locale `> [!WARNING]` table |
+
+There are no guard-driven LLM retries. Optional **maintainer feedback** on an open PR triggers a new full translation with comment bodies in the `MAINTAINER REVIEW` prompt section ([`translation-attempt.context.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/pipeline/translation-attempt.context.ts)).
+
+**Translation guidelines**: Loaded from upstream `GLOSSARY.md`, passed to the LLM as system instruction.
 
 ### Language Detector Service
 
@@ -218,7 +229,7 @@ In-memory caching (`services/cache/`) for runtime-scoped data.
 
 ## Error handling
 
-**ApplicationError** covers domain workflow failures (empty file, validation exhausted, and similar). It carries `ErrorCode`, an operation name, and optional metadata. Inner code rethrows `ApplicationError` unchanged; Octokit and OpenAI errors usually bubble to the boundary.
+**ApplicationError** covers domain workflow failures (empty file, blocking post-translation guards, circuit breaker, and similar). It carries `ErrorCode`, an operation name, and optional metadata. Inner code rethrows `ApplicationError` unchanged; Octokit and OpenAI errors usually bubble to the boundary.
 
 **Top-level handler** (`main.ts` via `handleTopLevelError`):
 

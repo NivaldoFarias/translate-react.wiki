@@ -33,6 +33,7 @@ Set in `.env` or in the GitHub Actions environment:
 | `REPO_UPSTREAM_NAME`  | `pt-br.react.dev` | Upstream repository name                                  |
 | `GH_REQUEST_TIMEOUT`  | `30000`           | GitHub API timeout (milliseconds)                         |
 | `GH_PAT_TOKEN`        | —                 | Fallback PAT for 403 errors[^gh-pat-token]                |
+| `BUN_VERSION`         | `1.3.14` in CI    | Bun runtime for GitHub Actions (repository variable; workflows default when unset) |
 
 </details>
 
@@ -47,7 +48,7 @@ Set in `.env` or in the GitHub Actions environment:
 | `MAX_TOKENS`         | `8192`                                     | Maximum tokens per LLM response                |
 | `HEADER_APP_URL`     | `package.json` field `homepage`            | App URL for OpenRouter `HTTP-Referer` tracking |
 | `HEADER_APP_TITLE`   | `package.json` fields `name` and `version` | App title for OpenRouter `X-Title`             |
-| `MAX_RETRY_ATTEMPTS` | `3`                                        | Maximum number of retries for LLM API requests |
+| `MAX_RETRY_ATTEMPTS` | `3`                                        | Maximum p-retry attempts per LLM chat completion on transient API errors (not post-translation guard retries) |
 
 </details>
 
@@ -81,7 +82,7 @@ Set in `.env` or in the GitHub Actions environment:
 <details>
 <summary><b>GitHub Actions (set by the runner)</b></summary>
 
-Optional; used for workflow run links in PR bodies and progress comments:
+Optional; used for workflow run links in translation-progress issue comments (not in PR bodies):
 
 | Variable            | Description                        |
 | ------------------- | ---------------------------------- |
@@ -104,7 +105,7 @@ When [poll](Workflow#automated-upstream-polling) starts translation for more tha
 | `MAX_LLM_CONCURRENCY` | `4` | Concurrent in-flight LLM calls **per matrix job**. Effective peak ≈ `locales_in_matrix × MAX_LLM_CONCURRENCY`. |
 | `LLM_MAX_REQUESTS_PER_MINUTE` | `0` (off) | Rolling per-minute cap **per job**; set when OpenRouter or provider returns 429. Schema JSDoc in [`env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/schemas/env.schema.ts) notes free-tier models (~15–16 req/min): keep `MAX_LLM_CONCURRENCY` at `1` and enable this limit. |
 | `BATCH_SIZE` | `1` | Files processed in parallel inside one job (usually leave at `1` for large pages). |
-| `MAX_RETRY_ATTEMPTS` | `3` | Retries per LLM request (validation retries are separate). |
+| `MAX_RETRY_ATTEMPTS` | `3` | p-retry attempts per LLM chat completion on transient API errors only. |
 | `GH_REQUEST_TIMEOUT` | `30000` | GitHub REST timeout (ms) per request. |
 
 **Suggested environment presets (wiki only; set in GitHub Settings):**

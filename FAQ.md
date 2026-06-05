@@ -25,6 +25,10 @@ Use `tests/integration/workflow.integration.spec.ts` with mocked GitHub. See [Wo
 - **Maintainer**: reviews translation PRs → [For React Docs Maintainers](For-React-Docs-Maintainers)
 - **Operator**: fork Actions, secrets, polling → [Workflow — Operating translate-react (forks)](Workflow#operating-translate-react-forks)
 
+## How does maintainer PR feedback work?
+
+Comment on an open bot PR after the latest runner commit. The next run reuses the branch and PR, then **full re-translates** the file with your comment bodies in the LLM prompt. There is no mechanical `diff` application. Details: [For React Docs Maintainers — Review feedback](For-React-Docs-Maintainers#review-feedback-the-bot-applies).
+
 ## How do I report a bug or request a feature?
 
 Open an issue on [translate-react](https://github.com/NivaldoFarias/translate-react/issues/new/choose). Use **Bug report** for failures (include tool version, surface, and locale). Use **Feature request** for enhancements or new locales. Security issues: [GitHub Security Advisories](https://github.com/NivaldoFarias/translate-react/security/advisories/new) or [`SECURITY.md`](https://github.com/NivaldoFarias/translate-react/blob/main/SECURITY.md).

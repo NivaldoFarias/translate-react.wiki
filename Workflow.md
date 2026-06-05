@@ -75,7 +75,7 @@ Order in [`RunnerService.run()`](https://github.com/NivaldoFarias/translate-reac
 5. `fetchFilesToTranslate()`: unless `state.filesToTranslate` is already populated (unusual outside tests), runs `FileDiscoveryManager.discoverFiles`; returns `false` when that pipeline yields no candidates, so the next step is skipped
 6. `processInBatches()`: when step 5 returned `true`, per-file branch, translate, commit, PR; omitted when there is nothing to translate (workflow still completes successfully)
 7. `updateIssueWithResults()`: `PRManager.updateIssue` → `GitHubService.commentCompiledResultsOnIssue` (see [Stage 6: Progress Reporting](#stage-6-progress-reporting))
-8. `printFinalStatistics()`: returns counts to the caller (zeros when step 6 was skipped); `main` logs them and exits successfully when no exception was thrown
+8. `printFinalStatistics()`: returns success/failure counts plus LLM token/cost rollup and advisory-guard totals (zeros when step 6 was skipped); `main` logs them and exits successfully when no exception was thrown
 
 ## Automated upstream polling
 
@@ -122,11 +122,11 @@ If a translation run fails, the variable is left unchanged so the next poll stil
 
 Concurrency applies at the **matrix job** level in [`workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml), not across the whole workflow run.
 
-| Scope | Group | `cancel-in-progress` | Effect |
-| ----- | ----- | -------------------- | ------ |
-| Each matrix locale job | `translation-<lang>-<ref>` | `true` | A newer run for the **same locale** on the **same ref** cancels the in-flight job for that locale only. |
-| Sibling locales in one run | — | — | `pt-br` and `ru` jobs in the same workflow run are independent; one locale starting another run does not cancel the other. |
-| Poll job | `upstream-poll-<ref>` | `false` | A overlapping scheduled or manual poll does not abort SHA detection mid-run. |
+| Scope                      | Group                      | `cancel-in-progress` | Effect                                                                                                                     |
+| -------------------------- | -------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Each matrix locale job     | `translation-<lang>-<ref>` | `true`               | A newer run for the **same locale** on the **same ref** cancels the in-flight job for that locale only.                    |
+| Sibling locales in one run | —                          | —                    | `pt-br` and `ru` jobs in the same workflow run are independent; one locale starting another run does not cancel the other. |
+| Poll job                   | `upstream-poll-<ref>`      | `false`              | A overlapping scheduled or manual poll does not abort SHA detection mid-run.                                               |
 
 **Manual vs poll:** Poll and manual translation both call the same reusable workflow. A manual **Run Translation Workflow** while a poll-triggered run is in flight can still cancel **matching locale** jobs (same `translation-<lang>-<ref>` group), but not jobs for other locales.
 
@@ -196,12 +196,11 @@ For a real LLM pass with mocked GitHub, use [`tests/integration/workflow.integra
 
 Semver is [`package.json`](https://github.com/NivaldoFarias/translate-react/blob/main/package.json) `version` (OpenRouter title defaults use `name` + `version` from there; see [`src/app/constants/`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/constants/)).
 
-Accumulate entries under `## [Unreleased]` in [`CHANGELOG.md`](https://github.com/NivaldoFarias/translate-react/blob/main/CHANGELOG.md) during development. CI on `main` / `dev` fails a bumped `package.json` `version` whose section lacks a date, footer link, or entries (see [`.github/workflows/ci.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/ci.yml) → `ci:verify-changelog`).
+Accumulate entries under `## [Unreleased]` in [`CHANGELOG.md`](https://github.com/NivaldoFarias/translate-react/blob/main/CHANGELOG.md) during development (curated bullets only; no commit-log auto-draft). CI on `main` / `dev` fails a bumped `package.json` `version` whose section lacks a date, footer link, or entries (see [`.github/workflows/ci.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/ci.yml) → `ci:verify-changelog`).
 
-1. `bun run release:draft` — print a grouped draft (from [`cliff.toml`](https://github.com/NivaldoFarias/translate-react/blob/main/cliff.toml)) of commits since the last tag; condense it into `## [Unreleased]`.
-2. `bun run release:prepare patch|minor|major` — bump [`package.json`](https://github.com/NivaldoFarias/translate-react/blob/main/package.json) and promote `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` with a footer link (no git tag).
-3. Open a `dev` → `main` PR titled `release X.Y.Z`.
-4. Merge. [`.github/workflows/release.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/release.yml) tags the merge commit `vX.Y.Z` and publishes the GitHub Release from the curated changelog section (plus GitHub's auto PR list). It runs with the built-in `GITHUB_TOKEN` (`contents: write`); non-release merges are a no-op, and the workflow's manual trigger re-runs a backfill. Fork operators pin releases in workflow YAML; the README release badge resolves once at least one release exists.
+1. `bun run release:prepare patch|minor|major` — bump [`package.json`](https://github.com/NivaldoFarias/translate-react/blob/main/package.json) and promote `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` with a footer link (no git tag).
+2. Open a `dev` → `main` PR titled `release X.Y.Z`.
+3. Merge. [`.github/workflows/release.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/release.yml) tags the merge commit `vX.Y.Z` and publishes the GitHub Release from the curated changelog section (plus GitHub's auto PR list). It runs with the built-in `GITHUB_TOKEN` (`contents: write`); non-release merges are a no-op, and the workflow's manual trigger re-runs a backfill. Fork operators pin releases in workflow YAML; the README release badge resolves once at least one release exists.
 
 Rough bump rules: **patch** — fixes / internal prompts, same env contract; **minor** — new optional env or backward-compatible behavior; **major** — breaking env or workflow contract.
 
@@ -218,7 +217,7 @@ Check occasionally alongside workflow YAML (`permissions` in [`.github/workflows
 - **Actions → General** — `GITHUB_TOKEN` default permission (read vs write); fork workflow approval; log/artifact retention.
 - **Rulesets / branch protection** — CI required on default branch; force-push policy.
 - **Secrets and variables** — secrets for keys; variables for defaults (`LLM_MODEL`, `BUN_VERSION`, optional `HEADER_APP_*`); use **environments** with protection rules if you gate `development` / `production` runs.
-- **Security** — Dependabot is configured in [`.github/dependabot.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/dependabot.yml) (weekly `npm` and `github-actions` updates on this repo). Enable secret scanning on your fork if available; report issues per [`SECURITY.md`](https://github.com/NivaldoFarias/translate-react/blob/main/SECURITY.md).
+- **Security** — Dependabot is configured in [`.github/dependabot.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/dependabot.yml) (weekly `npm` and `github-actions` updates targeting the `dev` branch on this repo). Enable secret scanning on your fork if available; report issues per [`SECURITY.md`](https://github.com/NivaldoFarias/translate-react/blob/main/SECURITY.md).
 - **Community** — Issue templates, PR template, [`CODE_OF_CONDUCT.md`](https://github.com/NivaldoFarias/translate-react/blob/main/CODE_OF_CONDUCT.md), and [`.github/CODEOWNERS`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/CODEOWNERS) live in the main repository.
 - **Collaborators** — Who approves external fork workflow runs; who edits secrets.
 
@@ -280,7 +279,7 @@ flowchart LR
     G -->|No| E
 ```
 
-**Pipeline:** Deduplicate by `path` → Language cache lookup → Open PR filter (conflict-aware; queues conflicted paths) → Content fetch (batched) → Language detection
+**Pipeline:** Deduplicate by `path` → Language cache lookup → Open PR filter (`TranslationPullRequestValidityManager`: skip when mergeable, fork content reads as translated, and no maintainer feedback after the latest runner commit; re-queue on conflict, out of sync, `not_translated`, or `needs_maintainer_fix`) → Content fetch (batched) → Language detection
 
 **Source content (`getFile`):** After the PR filter, each candidate is loaded with `repos.getContent` on the **upstream** repository at the **default branch** (`main`), using `file.path`. The runner does **not** read blobs from the fork or from a `translate/...` branch tip, so an existing translation on a topic branch cannot be mistaken for English source.
 
@@ -305,7 +304,8 @@ stateDiagram-v2
 
 **Operations:**
 
-- **Existing PR guard:** Before branch work, `processFile` checks `findPullRequestByBranch` + `checkPullRequestStatus`. Mergeable open PRs skip translate/commit (belt-and-suspenders if a path slipped past discovery).
+- **Existing PR guard:** Before branch work, `processFile` checks `findPullRequestByBranch` + `checkPullRequestStatus`. Mergeable open PRs without pending maintainer feedback skip translate/commit (belt-and-suspenders if a path slipped past discovery).
+- **Maintainer feedback:** When `invalidReason === needs_maintainer_fix`, reuses branch and PR, loads PR issue comments after the latest runner commit, and runs a **full re-translate** with those bodies in the LLM `MAINTAINER REVIEW` prompt (see [For React Docs Maintainers](For-React-Docs-Maintainers)).
 - Branch: `createOrGetTranslationBranch` (reuses existing or creates new)
 - Translate: Direct or chunked using the `CHUNKS` budget in [`chunking.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunking.constants.ts). Optional cost control: when `MASK_VERBATIM_LARGE_FENCES` is enabled, fences at or above `MASK_VERBATIM_LARGE_FENCES_MIN_TOKENS` (tiktoken estimate) are replaced with HTML comment placeholders before the LLM and merged back after translation ([`markdown-verbatim-fences.util.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/utils/markdown-verbatim-fences.util.ts)); natural language **inside** those large fences is not translated while they stay masked.
 - Commit: `commitTranslation` → `createOrUpdatePullRequest` (see [Branch-tip SHA before commit](#branch-tip-sha-before-commit))
@@ -325,7 +325,7 @@ stateDiagram-v2
 
 #### Stale PR conflict handling
 
-**Discovery (`filterByPRs`):** Open PRs are listed; files touched by a PR get `checkPullRequestStatus`. Valid (mergeable) PRs cause the file to be skipped. Conflicted or indeterminate PRs are **kept in the work queue** and summarized in `invalidPRsByFile` for messaging in a **new** PR body (`> [!IMPORTANT]` via [`pr-body.builder.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/pr-body.builder.ts)) — the old PR is **not** closed during discovery.
+**Discovery (`filterByPRs`):** Open PRs are listed; files touched by a PR get `checkPullRequestStatus`. Valid (mergeable, translated, no pending maintainer feedback) PRs cause the file to be skipped. Conflicted or indeterminate PRs are **kept in the work queue** and summarized in `invalidPRsByFile` for messaging in a **new** PR body (`> [!NOTE]` via [`pr-body.builder.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/pr-body.builder.ts)) — the old PR is **not** closed during discovery.
 
 Each new translation PR body also links reviewers to [For React Docs Maintainers](https://github.com/NivaldoFarias/translate-react/wiki/For-React-Docs-Maintainers) (locale-specific text from the PR template).
 
@@ -359,24 +359,27 @@ flowchart TD
 
 **Why not merge conflicts by hand:** merging hunks tends to mix old and new wording in one file. Re-translating from the current upstream keeps tone and glossary usage consistent and avoids a custom three-way merge for prose.
 
-When `invalidPRsByFile` is set from discovery, the PR template adds an `> [!IMPORTANT]` conflict
-notice; every PR body also includes a separate `> [!IMPORTANT]` human-review block from the locale
-template.
+When `invalidPRsByFile` is set from discovery, the PR body adds a `> [!NOTE]` conflict notice. Advisory post-translation guard failures add a `> [!WARNING]` hint table when `reviewerNotices` is non-empty. Every PR body also includes a separate `> [!IMPORTANT]` human-review block from the locale template.
 
 ### Stage 6: Progress Reporting
 
 After batches finish, the runner may add a **new** comment on the upstream **Translation Progress**
-issue with a compiled summary. Commenting is **skipped** when any of the following is true:
+issue (`reactjs/<lang>.react.dev`, title contains `Translation Progress`) with a compiled summary.
+Commenting is **skipped** when any of the following is true:
 
 - There are zero `ProcessedFileResult` rows
 - There are zero candidate `filesToTranslate`
-- **No result has a non-null `pullRequest`** (nothing opened or updated on GitHub — typical for
-  failure-only runs)
+- **No pull request was created or updated** in this run (`hasReportableProgressComment` is false — typical for failure-only runs)
 - Issue search finds no matching open issue (warn and continue)
 
-Otherwise `issues.createComment` runs on the upstream repo. Final counts are always logged via
-`printFinalStatistics`. **Process cleanup** on success path is normal exit; `registerCleanup` runs
-on termination signals.
+Otherwise `issues.createComment` runs on the upstream repo. The comment body includes:
+
+- A prefix with the workflow run URL and `` `translate-react@<version>` `` when `GITHUB_*` Actions context is present (locale-specific wording from [`pt-br.locale.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/pt-br.locale.ts) and sibling locale modules)
+- **`### PRs criados`** (or locale equivalent) for `pullRequestProgress === created`
+- **`### PRs atualizados`** for `pullRequestProgress === reused` (existing PR received a new commit)
+
+Final counts, per-file LLM usage, and advisory-guard rollups are logged via `printFinalStatistics`.
+**Process cleanup** on success path is normal exit; `registerCleanup` runs on termination signals.
 
 **Operations:** `PRManager.updateIssue` → `GitHubService.commentCompiledResultsOnIssue` (early
 return when skipped as above) → `printFinalStatistics` → `main` logs statistics and exits `0`
@@ -386,7 +389,7 @@ return when skipped as above) → `printFinalStatistics` → `main` logs statist
 | Structure             | Purpose                        | Key fields                                                                                                                                                                               |
 | --------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TranslationFile`     | File candidate for translation | `content`, `filename`, `path`, `sha`, `logger` — see [`translation-file.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/translation-file.ts) |
-| `ProcessedFileResult` | Outcome per file               | `filename`, `branch`, `translation`, `pullRequest`, `pullRequestProgress`, `error`                                                                                                       |
+| `ProcessedFileResult` | Outcome per file               | `filename`, `branch`, `translation`, `pullRequest`, `pullRequestProgress` (`created` / `reused`), `reviewerNotices`, `llmUsage`, `error`                                                 |
 | `RunnerState`         | In-memory workflow state       | `repositoryTree`, `filesToTranslate`, `processedResults`, optional `invalidPRsByFile`                                                                                                    |
 
 Shared types: [`src/app/services/github/types.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/github/types.ts), [`src/app/locales/types.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/types.ts). Runner-only types (`RunnerState`, dependencies): [`runner.types.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/runner/runner.types.ts).
@@ -416,13 +419,3 @@ flowchart TD
 ### Empty discovery (no files to translate)
 
 When `FileDiscoveryManager.discoverFiles` returns zero files (for example every path already has a mergeable open PR, or language detection treats content as already translated), `fetchFilesToTranslate` logs at **info** and returns `false`. `RunnerService.run()` **does not** call `processInBatches`, then continues with `updateIssueWithResults` and `printFinalStatistics`.
-
-## Wiki review backlog
-
-Internal checklist — trim or rewrite when behavior drifts.
-
-- [ ] Stage 3 — fork sync vs upstream default branch (wording vs `getFile` source)
-- [ ] Stage 4 — conflict PR kept in queue vs `> [!IMPORTANT]` in new PR body
-- [ ] Stage 6 — progress issue repo (runner vs fork) and comment header fields
-- [ ] Operating forks — `UPSTREAM_SHA_*` update timing after matrix success only
-- [ ] Stable 1.x — align with org-install story when product direction changes
