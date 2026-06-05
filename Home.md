@@ -1,6 +1,4 @@
-# translate-react
-
-**Translate react.dev locale repos when upstream changes.**
+<div align="center"><b>Translate <code>react.dev</code> locale repos when upstream changes</b></div>
 
 When react.dev changes in English, [translate-react](https://github.com/NivaldoFarias/translate-react) polls upstream, translates changed pages with an LLM (structure and code samples preserved), and opens review-ready PRs on locale forks via the [translate-react bot](https://github.com/apps/translate-react-bot). Setup and badges: [repository README — How it works](https://github.com/NivaldoFarias/translate-react#how-it-works).
 

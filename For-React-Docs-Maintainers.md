@@ -1,5 +1,3 @@
-# For React Docs Maintainers
-
 For people who review PRs on `reactjs/<lang>.react.dev` forks. Operators (fork Actions, secrets, polling) should use [Workflow — Operating translate-react (forks)](Workflow#operating-translate-react-forks) and [Configuration](Configuration).
 
 ## Bot PRs
@@ -45,11 +43,11 @@ There is **no** mechanical `diff` parsing, slug-scoped re-translation, or before
 
 ### Who counts and when
 
-| Rule | Detail |
-| ---- | ------ |
-| Authors | Repository **members**, **owners**, and **collaborators** only |
-| Timing | Comment must be posted **after** the latest `docs: translate …` commit on the PR branch |
-| Closed or merged PRs | Ignored |
+| Rule                 | Detail                                                                                  |
+| -------------------- | --------------------------------------------------------------------------------------- |
+| Authors              | Repository **members**, **owners**, and **collaborators** only                          |
+| Timing               | Comment must be posted **after** the latest `docs: translate …` commit on the PR branch |
+| Closed or merged PRs | Ignored                                                                                 |
 
 ### Writing effective feedback
 

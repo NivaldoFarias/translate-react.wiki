@@ -1,5 +1,3 @@
-# FAQ
-
 ## Where is the full documentation?
 
 This wiki holds operator and maintainer depth. The [repository README](https://github.com/NivaldoFarias/translate-react/blob/main/README.md) is the entry hub: **How it works**, quick start, prerequisites, and links here. See also the README [Documentation](https://github.com/NivaldoFarias/translate-react/blob/main/README.md#documentation) table.
