@@ -8,7 +8,7 @@ This wiki holds operator and maintainer depth. The [repository README](https://g
 
 ## Why did poll not run translation?
 
-Upstream SHA unchanged since the last successful run for that locale (`UPSTREAM_SHA_*` variables). See [Workflow — Automated upstream polling](Workflow#automated-upstream-polling).
+Upstream SHA unchanged since the last successful run for that locale (`UPSTREAM_SHA_*` variables). See [Workflow: Automated upstream polling](Workflow#automated-upstream-polling).
 
 ## Do I need an LLM API key?
 
@@ -16,16 +16,16 @@ Yes on forks that run Actions. There is no hosted backend.
 
 ## Local run without GitHub?
 
-Use `tests/integration/workflow.integration.spec.ts` with mocked GitHub. See [Workflow — Local LLM exercise](Workflow#local-llm-exercise-integration-tests).
+Use `tests/integration/workflow.integration.spec.ts` with mocked GitHub. See [Workflow: Local LLM exercise](Workflow#local-llm-exercise-integration-tests).
 
 ## Maintainer vs operator?
 
 - **Maintainer**: reviews translation PRs → [For React Docs Maintainers](For-React-Docs-Maintainers)
-- **Operator**: fork Actions, secrets, polling → [Workflow — Operating translate-react (forks)](Workflow#operating-translate-react-forks)
+- **Operator**: fork Actions, secrets, polling → [Workflow: Operating translate-react (forks)](Workflow#operating-translate-react-forks)
 
 ## How does maintainer PR feedback work?
 
-Comment on an open bot PR after the latest runner commit. The next run reuses the branch and PR, then **full re-translates** the file with your comment bodies in the LLM prompt. There is no mechanical `diff` application. Details: [For React Docs Maintainers — Review feedback](For-React-Docs-Maintainers#review-feedback-the-bot-applies).
+Comment on an open bot PR after the latest runner commit. The next run reuses the branch and PR, then **full re-translates** the file with your comment bodies in the LLM prompt. There is no mechanical `diff` application. Details: [For React Docs Maintainers: Review feedback](For-React-Docs-Maintainers#review-feedback-the-bot-applies).
 
 ## How do I report a bug or request a feature?
 
@@ -41,7 +41,7 @@ Open an issue on [translate-react](https://github.com/NivaldoFarias/translate-re
 
 ## Is 1.0 the current release goal?
 
-No. The project is `0.x` until `reactjs` org maintainers can install the bot on a locale repo with minimal setup. See [Workflow — Stable 1.x expectations](Workflow#stable-1x-expectations).
+No. The project is `0.x` until `reactjs` org maintainers can install the bot on a locale repo with minimal setup. See [Workflow: Stable 1.x expectations](Workflow#stable-1x-expectations).
 
 ## Where did `docs/` go?
 

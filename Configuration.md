@@ -4,7 +4,7 @@ Environment variables are validated at runtime with Zod. Source of truth:
 - Defaults: [`src/app/constants/environment.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/constants/environment.constants.ts)
 - Local template: [`.env.example`](https://github.com/NivaldoFarias/translate-react/blob/main/.env.example)
 
-**Production path:** fork GitHub Actions workflows use secrets and variables ([Workflow — Operating translate-react (forks)](Workflow#operating-translate-react-forks)). **Local development:** the CLI reads `.env` from the repo root (`bun run dev` / `bun start`). Poll and resolve scripts use [`src/ci/schemas/env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/schemas/env.schema.ts).
+**Production path:** fork GitHub Actions workflows use secrets and variables ([Workflow: Operating translate-react (forks)](Workflow#operating-translate-react-forks)). **Local development:** the CLI reads `.env` from the repo root (`bun run dev` / `bun start`). Poll and resolve scripts use [`src/ci/schemas/env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/schemas/env.schema.ts).
 
 ## Required environment variables
 
@@ -113,7 +113,7 @@ When [poll](Workflow#automated-upstream-polling) starts translation for more tha
 | `development` | 1 (manual `langs`)       | Defaults (`MAX_LLM_CONCURRENCY: 4`, `LLM_MAX_REQUESTS_PER_MINUTE: 0`)                                                      |
 | `production`  | 2+ from poll             | `MAX_LLM_CONCURRENCY: 2`, `LLM_MAX_REQUESTS_PER_MINUTE: 15` on OpenRouter free models; raise only after observing headroom |
 
-Workflow job and step timeouts: [Workflow — Parallel matrix locales](Workflow#parallel-matrix-locales--capacity). Staggering via manual `langs` is documented there.
+Workflow job and step timeouts: [Workflow: Parallel matrix locales](Workflow#parallel-matrix-locales--capacity). Staggering via manual `langs` is documented there.
 
 ## Troubleshooting
 
@@ -130,7 +130,7 @@ Workflow job and step timeouts: [Workflow — Parallel matrix locales](Workflow#
 
 `LOG_LEVEL="debug" bun run dev`
 
-Workflow-level failures: [Workflow — Error recovery](Workflow#error-recovery).
+Workflow-level failures: [Workflow: Error recovery](Workflow#error-recovery).
 
 ---
 

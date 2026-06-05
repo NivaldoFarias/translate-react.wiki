@@ -1,4 +1,4 @@
-For people who review PRs on `reactjs/<lang>.react.dev` forks. Operators (fork Actions, secrets, polling) should use [Workflow — Operating translate-react (forks)](Workflow#operating-translate-react-forks) and [Configuration](Configuration).
+For people who review PRs on `reactjs/<lang>.react.dev` forks. Operators (fork Actions, secrets, polling) should use [Workflow: Operating translate-react (forks)](Workflow#operating-translate-react-forks) and [Configuration](Configuration).
 
 ## Bot PRs
 
@@ -16,7 +16,7 @@ An open bot PR is **skipped** on the next run only when all of the following hol
 - Fork content on the translation branch reads as translated (language detection)
 - No **member, owner, or collaborator** left an issue comment on the PR **after** the latest `docs: translate …` commit on that branch
 
-Otherwise the file stays in the work queue. See [Workflow — Stage 4](Workflow#stage-4-file-filtering) and [Stage 5](Workflow#stage-5-batch-translation).
+Otherwise the file stays in the work queue. See [Workflow: Stage 4](Workflow#stage-4-file-filtering) and [Stage 5](Workflow#stage-5-batch-translation).
 
 ## Conflicted or stale PRs
 
@@ -77,7 +77,7 @@ When the workflow runs in GitHub Actions, the comment prefix links to the workfl
 - **Created** — a new PR was opened (`pullRequestProgress === created`)
 - **Updated** — an existing open PR received a new commit (`pullRequestProgress === reused`)
 
-See [Workflow — Stage 6: Progress Reporting](Workflow#stage-6-progress-reporting).
+See [Workflow: Stage 6: Progress Reporting](Workflow#stage-6-progress-reporting).
 
 ## Tool issues
 

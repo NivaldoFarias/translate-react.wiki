@@ -1,15 +1,15 @@
 <div align="center"><b>Translate <code>react.dev</code> locale repos when upstream changes</b></div>
 
-When react.dev changes in English, [translate-react](https://github.com/NivaldoFarias/translate-react) polls upstream, translates changed pages with an LLM (structure and code samples preserved), and opens review-ready PRs on locale forks via the [translate-react bot](https://github.com/apps/translate-react-bot). Setup and badges: [repository README — How it works](https://github.com/NivaldoFarias/translate-react#how-it-works).
+When react.dev changes in English, [translate-react](https://github.com/NivaldoFarias/translate-react) polls upstream, translates changed pages with an LLM (structure and code samples preserved), and opens review-ready PRs on locale forks via the [translate-react bot](https://github.com/apps/translate-react-bot). Setup and badges: [repository README: How it works](https://github.com/NivaldoFarias/translate-react#how-it-works).
 
 ## Start here
 
-| You are…                                | Read                                                                                                   |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Configuring a fork or GitHub Actions    | [Configuration](Configuration), [Workflow — Operating forks](Workflow#operating-translate-react-forks) |
-| Reviewing a bot PR on a locale repo     | [For React Docs Maintainers](For-React-Docs-Maintainers)                                               |
-| Understanding run order, polling, or CI | [Workflow](Workflow)                                                                                   |
-| Exploring `src/` layout and services    | [Codebase](Codebase)                                                                                   |
+| You are…                                | Read                                                                                                  |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Configuring a fork or GitHub Actions    | [Configuration](Configuration), [Workflow: Operating forks](Workflow#operating-translate-react-forks) |
+| Reviewing a bot PR on a locale repo     | [For React Docs Maintainers](For-React-Docs-Maintainers)                                              |
+| Understanding run order, polling, or CI | [Workflow](Workflow)                                                                                  |
+| Exploring `src/` layout and services    | [Codebase](Codebase)                                                                                  |
 
 ## Pages
 

@@ -142,7 +142,7 @@ When poll fans out to several changed upstreams, GitHub runs one matrix job per 
 parallel_locale_jobs × MAX_LLM_CONCURRENCY
 ```
 
-Example: two locales and `MAX_LLM_CONCURRENCY: 4` → up to eight concurrent LLM requests across runners. Defaults suit a single locale; see [Configuration — Parallel matrix locales](Configuration#parallel-matrix-locales--capacity) for knobs and suggested environment values.
+Example: two locales and `MAX_LLM_CONCURRENCY: 4` → up to eight concurrent LLM requests across runners. Defaults suit a single locale; see [Configuration: Parallel matrix locales](Configuration#parallel-matrix-locales--capacity) for knobs and suggested environment values.
 
 **Workflow timeouts** ([`workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml)): job `timeout-minutes: 130`, translation step `120`. A slow locale does not extend the limit for siblings; each matrix job has its own clock.
 
@@ -151,7 +151,7 @@ Example: two locales and `MAX_LLM_CONCURRENCY: 4` → up to eight concurrent LLM
 - Poll returns multiple changed locales and you hit LLM rate limits or OpenRouter free-tier caps → lower concurrency and/or set `LLM_MAX_REQUESTS_PER_MINUTE`, or run `workflow_dispatch` with `langs: pt-br`, then `ru`, while debugging.
 - First week with two production locales → prefer manual single-locale runs until quotas are understood.
 
-**GitHub API pressure:** Each job uses the bot token (and optional `GH_PAT_TOKEN` on `403`). Symptoms: rate-limit errors in logs; ensure PAT fallback is documented in [Configuration](Configuration#github-configuration).
+**GitHub API pressure:** Each job uses the bot token (and optional `GH_PAT_TOKEN` on `403`). Symptoms: rate-limit errors in logs; ensure PAT fallback is documented in [Configuration: GitHub configuration](Configuration#github-configuration).
 
 ### Adding a locale
 
@@ -186,7 +186,7 @@ The translation workflow needs `actions: write` on `GITHUB_TOKEN` (or the bot to
 
 No hosted backend: you set `LLM_API_KEY` (OpenAI-compatible API) and pay or quota-manage with the provider. Translation Actions use the [translate-react bot app](https://github.com/apps/translate-react-bot); secrets such as `BOT_APP_ID`, `BOT_PRIVATE_KEY`, `LLM_API_KEY`, optional `GH_PAT_TOKEN` / `OPENAI_PROJECT_ID`, and variables such as `LLM_MODEL` are wired in [`.github/workflows/workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml) and [`.github/workflows/poll.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/poll.yml). Review PRs on the locale fork; note this tool’s version (logs, `package.json`, or CI ref) when comparing runs.
 
-Rate and cost knobs: [Configuration](Configuration) and [Parallel matrix locales — capacity](#parallel-matrix-locales--capacity) (multi-locale Actions runs).
+Rate and cost knobs: [Configuration](Configuration) and [Workflow: Parallel matrix locales](Workflow#parallel-matrix-locales--capacity) (multi-locale Actions runs).
 
 ## Local LLM exercise (integration tests)
 

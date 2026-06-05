@@ -1,4 +1,4 @@
-Layout and services for the `translate-react` repository. Run order and stages: [Workflow](Workflow). Environment variables: [Configuration](Configuration). Community files (Dependabot, issue/PR templates, funding, code of conduct): [Workflow — GitHub repository settings (maintainers)](Workflow#github-repository-settings-maintainers).
+Layout and services for the `translate-react` repository. Run order and stages: [Workflow](Workflow). Environment variables: [Configuration](Configuration). Community files (Dependabot, issue/PR templates, funding, code of conduct): [Workflow: GitHub repository settings (maintainers)](Workflow#github-repository-settings-maintainers).
 
 ## Source tree
 
