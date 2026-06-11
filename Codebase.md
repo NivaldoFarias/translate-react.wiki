@@ -171,35 +171,41 @@ Public methods delegate to the appropriate internal class.
 - [`postprocess/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/postprocess) — cleanup and chunk reassembly
 - [`chunking/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/chunking) — token limits and markdown splitting
 - [`markdown/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/markdown) — frontmatter, fence cleanup, regexes
+- [`markdown/segments/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/markdown/segments) — AST extract, token-budgeted batch packing, offset reinsert
+
+**Markdown body (default):** segment-first via `translateMarkdownBody` — extract translatable mdast segments on the **unmasked** body, batch structured `segmentBatch` LLM calls (opaque `sN` keys), reinsert by byte offset. Parse warnings or exhausted batch recovery fall back to `translateMarkdownBodyLegacy`. Operator detail: [Workflow: Markdown body translation](Workflow#markdown-body-translation).
 
 ```mermaid
-graph LR
-    A[Input] --> B{Optional large-fence mask}
-    B --> C{Size Check}
-    C -->|under limit| D[Direct Translation]
-    C -->|over limit| E[Markdown chunking]
-    E --> F[Translate chunks in parallel]
-    F --> G[Reassemble]
-    D --> H[Restore fences if masked]
-    G --> H
-    H --> I[Post-translation guards]
-    I --> J{Blocking guards?}
-    J -->|contentRatio / nonEmptyContent| K[Fail workflow]
-    J -->|other guards| L[Ship with reviewerNotices]
-    J -->|clean| M[Output]
-    L --> M
+flowchart TD
+    A[Unmasked body] --> B{Segment extraction safe?}
+    B -->|no| L[Legacy full-body path]
+    B -->|yes| C[segmentBatch LLM calls]
+    C --> D[Offset reinsert]
+    D --> E[Post-translation guards]
+    C -->|failure after recovery| L
+    L --> F{MASK_VERBATIM on legacy file?}
+    F --> G{Over CHUNKS budget?}
+    G -->|yes| H[Chunked full-body]
+    G -->|no| I[Direct full-body]
+    H --> E
+    I --> E
+    E --> J{Blocking guards?}
+    J -->|contentRatio / nonEmptyContent| K[Fail file]
+    J -->|advisory| M[Ship with reviewerNotices]
+    J -->|clean| N[Output]
+    M --> N
 ```
 
-**Large-fence masking (optional, env-driven):** Fenced blocks whose tiktoken estimate meets `MASK_VERBATIM_LARGE_FENCES_MIN_TOKENS` can be replaced by short HTML comment placeholders before any LLM call, then restored from the original source so structure and validators still see real fences. Disabled by default; see [`markdown-verbatim-fences.util.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/utils/markdown-verbatim-fences.util.ts).
+**Large-fence masking (legacy path only):** When `MASK_VERBATIM_LARGE_FENCES` is enabled, fences at or above `MASK_VERBATIM_LARGE_FENCES_MIN_TOKENS` (tiktoken estimate) are replaced with HTML comment placeholders on the **legacy** work file before full-body LLM calls, then restored. The segment path always uses the unmasked body. See [`markdown-verbatim-fences.util.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/utils/markdown-verbatim-fences.util.ts).
 
-**Content chunking** (when input exceeds the safe token budget in [`ChunksManager`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunks.manager.ts)): LangChain `MarkdownTextSplitter`, then parallel chunk translation and reassembly (`CHUNKS` in [`chunking.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunking.constants.ts)).
+**Content chunking (legacy path):** When the legacy body exceeds the safe token budget in [`ChunksManager`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunks.manager.ts), LangChain `MarkdownTextSplitter` splits the body; chunks translate in parallel and reassemble (`CHUNKS` in [`chunking.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunking.constants.ts)).
 
 **Post-translation validation:** Guards in `validation/guards/` run once after assembly. `partitionPostTranslationValidationIssues` splits outcomes:
 
-| Class    | Guard ids                                                                                                                  | Effect                                                        |
-| -------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Blocking | `contentRatio`, `nonEmptyContent`                                                                                          | `ApplicationError`; no PR for that file                       |
-| Advisory | `headingsPreserved`, `markdownLinksPreserved`, `frontmatterPreserved`, `fenceFunctionIdentifiers`, `fenceJsxStaticText`, … | PR ships with `reviewerNotices` → locale `> [!WARNING]` table |
+| Class    | Guard ids                                                                                                                  | Effect                                                                                  |
+| -------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Blocking | `contentRatio`, `nonEmptyContent`                                                                                          | `ApplicationError`; no PR for that file                                                 |
+| Advisory | `headingsPreserved`, `markdownLinksPreserved`, `frontmatterPreserved`, `fenceFunctionIdentifiers`, `fenceJsxStaticText`, … | PR ships with `reviewerNotices` → grouped `<details>` and per-violation `diff` in body |
 
 There are no guard-driven LLM retries. Optional **maintainer feedback** on an open PR triggers a new full translation with comment bodies in the `MAINTAINER REVIEW` prompt section ([`translation-attempt.context.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/pipeline/translation-attempt.context.ts)).
 

@@ -21,6 +21,7 @@ Detailed breakdown of the translation workflow: execution stages, data flow, and
   - [Stage 3: Content Discovery](#stage-3-content-discovery)
   - [Stage 4: File Filtering](#stage-4-file-filtering)
   - [Stage 5: Batch Translation](#stage-5-batch-translation)
+    - [Markdown body translation](#markdown-body-translation)
   - [Stage 6: Progress Reporting](#stage-6-progress-reporting)
 - [Data Structures](#data-structures)
 - [Error Recovery](#error-recovery)
@@ -190,7 +191,7 @@ Rate and cost knobs: [Configuration](Configuration) and [Workflow: Parallel matr
 
 ## Local LLM exercise (integration tests)
 
-For a real LLM pass with mocked GitHub, use [`tests/integration/workflow.integration.spec.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/integration/workflow.integration.spec.ts) and helpers in [`create-integration-runner.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/integration/create-integration-runner.ts) (markdown under [`tests/fixtures/md/`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/fixtures/md/)). Configure `LLM_API_KEY` and related vars in `.env` the same way as production runs.
+For a real LLM pass with mocked GitHub, use [`tests/integration/workflow.integration.spec.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/integration/workflow.integration.spec.ts) and helpers in [`create-integration-runner.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/integration/create-integration-runner.ts) (markdown under [`tests/fixtures/md/`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/fixtures/md/)). Configure `LLM_API_KEY` and related vars in `.env` the same way as production runs. Integration tests exercise the default segment-batch path; the large react-labs fixture covers multi-batch segment translation.
 
 ## Releases and semantic versioning
 
@@ -307,9 +308,48 @@ stateDiagram-v2
 - **Existing PR guard:** Before branch work, `processFile` checks `findPullRequestByBranch` + `checkPullRequestStatus`. Mergeable open PRs without pending maintainer feedback skip translate/commit (belt-and-suspenders if a path slipped past discovery).
 - **Maintainer feedback:** When `invalidReason === needs_maintainer_fix`, reuses branch and PR, loads PR issue comments after the latest runner commit, and runs a **full re-translate** with those bodies in the LLM `MAINTAINER REVIEW` prompt (see [For React Docs Maintainers](For-React-Docs-Maintainers)).
 - Branch: `createOrGetTranslationBranch` (reuses existing or creates new)
-- Translate: Direct or chunked using the `CHUNKS` budget in [`chunking.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunking.constants.ts). Optional cost control: when `MASK_VERBATIM_LARGE_FENCES` is enabled, fences at or above `MASK_VERBATIM_LARGE_FENCES_MIN_TOKENS` (tiktoken estimate) are replaced with HTML comment placeholders before the LLM and merged back after translation ([`markdown-verbatim-fences.util.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/utils/markdown-verbatim-fences.util.ts)); natural language **inside** those large fences is not translated while they stay masked.
+- Translate: frontmatter `description` (when present) plus markdown body via the **segment-first** path ([Markdown body translation](#markdown-body-translation)); legacy full-body or chunked translation when segment extraction or batching cannot complete safely
 - Commit: `commitTranslation` → `createOrUpdatePullRequest` (see [Branch-tip SHA before commit](#branch-tip-sha-before-commit))
 - Error: `cleanupFailedTranslation`, circuit-breaker at `MAX_CONSECUTIVE_FAILURES`
+
+#### Markdown body translation
+
+The default body path is **AST segment translation** (`TranslatorService.translateMarkdownBody`). There is no feature flag: every run tries segments first and falls back to the legacy full-body path when needed.
+
+```mermaid
+flowchart TD
+    A[Unmasked markdown body] --> B{Segment extraction safe?}
+    B -->|parse warnings| L[Legacy full-body path]
+    B -->|yes| C[Pack segments into token-budgeted batches]
+    C --> D[Structured segmentBatch LLM calls]
+    D --> E[Offset reinsert from source slices]
+    E --> F[Post-translation guards]
+    D -->|batch failure after split / per-segment retries| L
+    L --> G{Optional MASK_VERBATIM on legacy work file}
+    G --> H{Over CHUNKS token budget?}
+    H -->|yes| I[Markdown chunking + parallel chunks]
+    H -->|no| J[Direct full-body LLM]
+    I --> F
+    J --> F
+```
+
+**Translatable (segment path):** prose `text` nodes, combined link labels, frontmatter `description` (separate frontmatter batch).
+
+**Frozen (never sent to the LLM on the segment path):** fenced code blocks, inline code, MDX expressions (including `{/*slug*/}` comments), JSX component wrappers.
+
+**Segment batches:** `remark-parse` + `remark-mdx` + `remark-gfm` extract segments with byte offsets; [`packSegmentsIntoBatches`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/markdown/segments/segment-batch.util.ts) respects the chunking token budget and caps at **55 segments per batch** (`SEGMENT_BATCH_MAX_ITEMS_PER_BATCH`). The LLM receives opaque `sN` keys in JSON (not long mdast paths); responses are remapped before reinsert. [`TranslationLlmClient.callLanguageModelSegmentBatch`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/llm/translation-llm.client.ts) handles structured JSON validation.
+
+**In-batch recovery (before fallback):**
+
+1. **Drop-only partial responses:** follow-up calls request only missing segment ids (up to 3 rounds).
+2. **Completion truncation or id mismatch on multi-item batches:** split the batch in half and retry.
+3. **Persistent batch failure:** retry each segment individually.
+
+**Legacy fallback** (`translateMarkdownBodyLegacy`): used when remark reports parse warnings, segment batch translation throws after recovery, or maintainer remediation runs a full-file pass. On this path only, optional `MASK_VERBATIM_LARGE_FENCES` may replace very large fences with HTML comment placeholders before the LLM ([`markdown-verbatim-fences.util.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/utils/markdown-verbatim-fences.util.ts)); prose inside those fences is not translated while masked. Oversized bodies use `ChunksManager` and the `CHUNKS` budget in [`chunking.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunking.constants.ts).
+
+**Logs (`LOG_LEVEL=debug`):** `Segment translation metrics` (segment count, translatable char ratio), `LLM segment batch call successful` (batch size, token usage, `partialFollowUpRounds`), and fallback lines `Segment extraction unsafe` or `Segment batch translation failed; falling back to full-body translation`.
+
+**Post-translation guards** run on the assembled file regardless of path. Blocking guards (`contentRatio`, `nonEmptyContent`) still prevent opening a PR; advisory guards ship as `reviewerNotices` in the PR body. See [Codebase: Post-translation validation](Codebase#translator-service).
 
 #### Branch-tip SHA before commit
 
@@ -359,7 +399,7 @@ flowchart TD
 
 **Why not merge conflicts by hand:** merging hunks tends to mix old and new wording in one file. Re-translating from the current upstream keeps tone and glossary usage consistent and avoids a custom three-way merge for prose.
 
-When `invalidPRsByFile` is set from discovery, the PR body adds a `> [!NOTE]` conflict notice. Advisory post-translation guard failures add a `> [!WARNING]` hint table when `reviewerNotices` is non-empty. Every PR body also includes a separate `> [!IMPORTANT]` human-review block from the locale template.
+When `invalidPRsByFile` is set from discovery, the PR body adds a `> [!NOTE]` conflict notice. Every PR body opens with a human-review paragraph from the locale template, then a `> [!TIP]` linking to [For React Docs Maintainers](For-React-Docs-Maintainers). Advisory post-translation guard failures add a grouped `<details>` validation section when `reviewerNotices` is non-empty.
 
 ### Stage 6: Progress Reporting
 

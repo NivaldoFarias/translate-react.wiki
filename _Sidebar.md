@@ -26,6 +26,7 @@
 - [Concurrency](Workflow#translation-workflow-concurrency)
 - [Parallel capacity](Workflow#parallel-matrix-locales--capacity)
 - [Local LLM exercise](Workflow#local-llm-exercise-integration-tests)
+- [Markdown body translation](Workflow#markdown-body-translation)
 - [Troubleshooting](Configuration#troubleshooting)
 
 ---

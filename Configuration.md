@@ -59,10 +59,12 @@ Set in `.env` or in the GitHub Actions environment:
 | `SOURCE_LANGUAGE`                       | `en`    | Source locale for detection labels; React English docs — default `en`, omit in CI                                                                                                             |
 | `BATCH_SIZE`                            | `1`     | Files to process in parallel                                                                                                                                                                  |
 | `TRANSLATION_GUIDELINES_FILE`           | —       | Override guidelines filename (skips auto-discovery)                                                                                                                                           |
-| `MASK_VERBATIM_LARGE_FENCES`            | `false` | When `true`, very large fenced code blocks are sent as short HTML placeholders to the LLM and restored afterward (saves tokens; prose **inside** those fences is not translated while masked) |
-| `MASK_VERBATIM_LARGE_FENCES_MIN_TOKENS` | `120`   | Tiktoken-based threshold (same estimator as chunking) for treating a fence as verbatim when masking is enabled                                                                                |
+| `MASK_VERBATIM_LARGE_FENCES`            | `false` | Legacy full-body fallback only: when `true`, very large fences are sent as short HTML placeholders to the LLM and restored afterward (prose **inside** those fences is not translated while masked). The default segment path uses the unmasked body. |
+| `MASK_VERBATIM_LARGE_FENCES_MIN_TOKENS` | `120`   | Tiktoken-based threshold (same estimator as chunking) for treating a fence as verbatim when masking is enabled on the legacy path                                                                                                                     |
 | `LLM_MAX_REQUESTS_PER_MINUTE`           | `0`     | Max LLM requests per rolling minute (`0` disables); see schema JSDoc for OpenRouter free-tier use                                                                                             |
 | `MAX_LLM_CONCURRENCY`                   | `4`     | Concurrent LLM requests                                                                                                                                                                       |
+
+Segment-batch limits (`SEGMENT_BATCH_MAX_ITEMS_PER_BATCH`, partial follow-up rounds) are constants in [`translator.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/translator.constants.ts), not env vars. There is no flag to disable segment-first translation.
 
 </details>
 

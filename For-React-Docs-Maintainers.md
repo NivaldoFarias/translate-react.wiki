@@ -5,7 +5,7 @@ For people who review PRs on `reactjs/<lang>.react.dev` forks. Operators (fork A
 - Author: [translate-react bot](https://github.com/apps/translate-react-bot) by default; falls back to the fork owner when the bot is not installed
 - Branch: `translate/<path>` (one branch per file under `src/content/`)
 - Source for translation: upstream default branch on `reactjs/<lang>.react.dev`, not the fork topic branch
-- Body: locale intro, optional stale-PR `> [!NOTE]`, required human-review `> [!IMPORTANT]`, optional advisory `> [!WARNING]` validation table, and a link to this page
+- Body: human-review opening paragraph, optional stale-PR `> [!NOTE]`, `> [!TIP]` link to this page, optional advisory validation `<details>` when guards report issues
 - Operator metadata (model, tokens, content ratio, runner version) is logged at `debug` when the PR is built, not shown in the PR body
 
 ## When a PR is treated as finished
@@ -28,8 +28,8 @@ If an older PR on the same path cannot merge, discovery **keeps the file in the 
 - Frontmatter: `title` unchanged; `description` translated; YAML values on a **single line**
 - Fenced code: function, class, and hook identifiers unchanged; static JSX demo text inside fences unchanged (enforced by the `fenceJsxStaticText` guard on pt-br and similar locale rules elsewhere)
 - Links and paths: no unrelated file edits; one file per PR when possible
-- Human-review `> [!IMPORTANT]` block in the PR body: treat as required maintainer attention, not optional flavor text
-- `> [!WARNING]` advisory table (when present): mechanical checks failed but the PR still opened; fix listed items before merge
+- Human-review opening paragraph in the PR body: treat as required maintainer attention, not optional flavor text
+- Advisory validation `<details>` (when present): mechanical checks failed but the PR still opened; fix listed items before merge
 
 ## Review feedback the bot applies
 

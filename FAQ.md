@@ -23,6 +23,16 @@ Use `tests/integration/workflow.integration.spec.ts` with mocked GitHub. See [Wo
 - **Maintainer**: reviews translation PRs → [For React Docs Maintainers](For-React-Docs-Maintainers)
 - **Operator**: fork Actions, secrets, polling → [Workflow: Operating translate-react (forks)](Workflow#operating-translate-react-forks)
 
+## How does markdown body translation work?
+
+By default the runner translates prose **segments** (AST extract → structured `segmentBatch` LLM calls → offset reinsert). Fenced code, inline code, MDX expressions, and JSX wrappers stay frozen. There is no env flag to toggle this path.
+
+When remark reports parse warnings, or segment batches fail after in-batch recovery, the runner falls back to legacy full-body translation (optional `MASK_VERBATIM_LARGE_FENCES`, then direct or chunked LLM). See [Workflow: Markdown body translation](Workflow#markdown-body-translation).
+
+## Why did a page use full-body fallback?
+
+Check logs at `LOG_LEVEL=debug` for `Segment extraction unsafe` or `Segment batch translation failed; falling back to full-body translation`. Common causes: remark parse warnings on unusual MDX, persistent batch failures after split and per-segment retries, or maintainer-feedback remediation (always full-file). Fallback is expected and safe; the file still translates.
+
 ## How does maintainer PR feedback work?
 
 Comment on an open bot PR after the latest runner commit. The next run reuses the branch and PR, then **full re-translates** the file with your comment bodies in the LLM prompt. There is no mechanical `diff` application. Details: [For React Docs Maintainers: Review feedback](For-React-Docs-Maintainers#review-feedback-the-bot-applies).
