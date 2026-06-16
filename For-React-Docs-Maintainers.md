@@ -37,7 +37,7 @@ When review feedback invalidates an otherwise valid PR, the next run:
 
 1. **Reuses** the same `translate/…` branch and open PR
 2. **Re-translates the entire file** from current upstream English (one LLM pass)
-3. Injects your **`CHANGES_REQUESTED` review bodies** into the LLM system prompt under **MAINTAINER REVIEW**
+3. Injects your **`CHANGES_REQUESTED` review bodies** and matching **inline review comments** into the LLM system prompt under **MAINTAINER REVIEW**
 
 There is **no** mechanical `diff` parsing, slug-scoped re-translation, or before/after block swapping today. Write feedback the model can follow on a full pass.
 
@@ -52,11 +52,11 @@ There is **no** mechanical `diff` parsing, slug-scoped re-translation, or before
 | Closed or merged PRs | Ignored                                                                                             |
 
 > [!IMPORTANT]
-> Use **Request changes** on the PR review UI for actionable fixes. Conversation comments, `@`-mentions, and inline-only notes **do not** trigger automated remediation.
+> Use **Request changes** on the PR review UI for actionable fixes. Conversation comments and `@`-mentions do not trigger automated remediation. Inline diff comments count when they are part of a **`CHANGES_REQUESTED`** review; put broader instructions in the review summary when possible.
 
 ### Writing effective feedback
 
-- Put actionable instructions in the **review body** (the summary GitHub shows with your review decision)
+- Put actionable instructions in the **review body** (the summary GitHub shows with your review decision) or in **inline comments** on the diff when you submit **Request changes**
 - Quote the wrong excerpt and state the expected wording or terminology
 - Reference glossary terms or locale rules when relevant
 - For heading fixes, include the slug comment from the file (e.g. `{/*troubleshooting*/}`) so the model can locate the section
