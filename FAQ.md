@@ -35,7 +35,7 @@ Check logs at `LOG_LEVEL=debug` for `Segment extraction unsafe` or `Segment batc
 
 ## How does maintainer PR feedback work?
 
-Comment on an open bot PR after the latest runner commit. The next run reuses the branch and PR, then **full re-translates** the file with your comment bodies in the LLM prompt. There is no mechanical `diff` application. Details: [For React Docs Maintainers: Review feedback](For-React-Docs-Maintainers#review-feedback-the-bot-applies).
+Submit a pull request review with **Request changes** on an open bot PR after the latest runner commit. The next run reuses the branch and PR, then **full re-translates** the file with your review bodies in the LLM prompt. Conversation comments alone do not trigger remediation. Details: [For React Docs Maintainers: Review feedback](For-React-Docs-Maintainers#review-feedback-the-bot-applies).
 
 ## How do I report a bug or request a feature?
 

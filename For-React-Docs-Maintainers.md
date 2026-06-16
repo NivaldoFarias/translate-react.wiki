@@ -14,7 +14,7 @@ An open bot PR is **skipped** on the next run only when all of the following hol
 
 - The PR is mergeable with its base (no conflicts)
 - Fork content on the translation branch reads as translated (language detection)
-- No **member, owner, or collaborator** left an issue comment on the PR **after** the latest `docs: translate …` commit on that branch
+- No unresolved **`CHANGES_REQUESTED`** pull request review from a qualifying reviewer **after** the latest `docs: translate …` commit on that branch
 
 Otherwise the file stays in the work queue. See [Workflow: Stage 4](Workflow#stage-4-file-filtering) and [Stage 5](Workflow#stage-5-batch-translation).
 
@@ -33,30 +33,36 @@ If an older PR on the same path cannot merge, discovery **keeps the file in the 
 
 ## Review feedback the bot applies
 
-When maintainer feedback invalidates an otherwise valid PR, the next run:
+When review feedback invalidates an otherwise valid PR, the next run:
 
 1. **Reuses** the same `translate/…` branch and open PR
 2. **Re-translates the entire file** from current upstream English (one LLM pass)
-3. Injects your PR issue-comment bodies into the LLM system prompt under **MAINTAINER REVIEW**
+3. Injects your **`CHANGES_REQUESTED` review bodies** into the LLM system prompt under **MAINTAINER REVIEW**
 
 There is **no** mechanical `diff` parsing, slug-scoped re-translation, or before/after block swapping today. Write feedback the model can follow on a full pass.
 
 ### Who counts and when
 
-| Rule                 | Detail                                                                                  |
-| -------------------- | --------------------------------------------------------------------------------------- |
-| Authors              | Repository **members**, **owners**, and **collaborators** only                          |
-| Timing               | Comment must be posted **after** the latest `docs: translate …` commit on the PR branch |
-| Closed or merged PRs | Ignored                                                                                 |
+| Rule                 | Detail                                                                                              |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| Trigger              | Submit a pull request review with **Request changes** (`CHANGES_REQUESTED`)                         |
+| Authors              | Repository **members**, **owners**, **collaborators**, and **contributors**                         |
+| Timing               | Review must be submitted **after** the latest `docs: translate …` commit on the PR branch           |
+| Superseded           | If your **newest** review after that commit is **Approve** or **Comment**, remediation does not run |
+| Closed or merged PRs | Ignored                                                                                             |
+
+> [!IMPORTANT]
+> Use **Request changes** on the PR review UI for actionable fixes. Conversation comments, `@`-mentions, and inline-only notes **do not** trigger automated remediation.
 
 ### Writing effective feedback
 
+- Put actionable instructions in the **review body** (the summary GitHub shows with your review decision)
 - Quote the wrong excerpt and state the expected wording or terminology
 - Reference glossary terms or locale rules when relevant
 - For heading fixes, include the slug comment from the file (e.g. `{/*troubleshooting*/}`) so the model can locate the section
 - Before/after examples and `diff`-style snippets are fine as **hints**; the runner does not apply them mechanically
 
-Example:
+Example review body:
 
 ```markdown
 Na seção `{/*opting-out-of-an-animation*/}`: “opt-out” deve ser “desativar”, não “otimizar para fora”.
@@ -64,9 +70,11 @@ Na seção `{/*opting-out-of-an-animation*/}`: “opt-out” deve ser “desativ
 
 ### What does not trigger remediation
 
-- Comments from outside collaborators or bots (except where noted in runner constants)
+- PR conversation comments without a **`CHANGES_REQUESTED`** review
+- **`Comment`** or **`Approve`** reviews when that is your latest review after the runner commit
+- Reviews from outside collaborators (`NONE`, `FIRST_TIMER`, etc.) and bots (`github-actions[bot]`, `vercel[bot]`)
+- Reviews submitted before the latest runner translation commit on the branch
 - Comments on closed or merged PRs
-- Feedback posted before the latest runner translation commit on the branch
 
 ## Progress comments
 

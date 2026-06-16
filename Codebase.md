@@ -207,7 +207,7 @@ flowchart TD
 | Blocking | `contentRatio`, `nonEmptyContent`                                                                                          | `ApplicationError`; no PR for that file                                                 |
 | Advisory | `headingsPreserved`, `markdownLinksPreserved`, `frontmatterPreserved`, `fenceFunctionIdentifiers`, `fenceJsxStaticText`, … | PR ships with `reviewerNotices` → grouped `<details>` and per-violation `diff` in body |
 
-There are no guard-driven LLM retries. Optional **maintainer feedback** on an open PR triggers a new full translation with comment bodies in the `MAINTAINER REVIEW` prompt section ([`translation-attempt.context.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/pipeline/translation-attempt.context.ts)).
+There are no guard-driven LLM retries. Optional **maintainer feedback** on an open PR triggers a new full translation when a qualifying reviewer’s latest review after the latest runner commit is **`CHANGES_REQUESTED`**; review bodies feed the `MAINTAINER REVIEW` prompt section ([`translation-attempt.context.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/pipeline/translation-attempt.context.ts)).
 
 **Translation guidelines**: Loaded from upstream `GLOSSARY.md`, passed to the LLM as system instruction.
 

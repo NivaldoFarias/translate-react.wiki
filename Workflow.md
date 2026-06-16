@@ -1,10 +1,5 @@
-# Workflow Execution Documentation
-
-Detailed breakdown of the translation workflow: execution stages, data flow, and error recovery.
-
 ## Table of Contents
 
-- [Table of Contents](#table-of-contents)
 - [Overview](#overview)
   - [Actual `run()` order](#actual-run-order)
 - [Automated upstream polling](#automated-upstream-polling)
@@ -280,7 +275,7 @@ flowchart LR
     G -->|No| E
 ```
 
-**Pipeline:** Deduplicate by `path` → Language cache lookup → Open PR filter (`TranslationPullRequestValidityManager`: skip when mergeable, fork content reads as translated, and no maintainer feedback after the latest runner commit; re-queue on conflict, out of sync, `not_translated`, or `needs_maintainer_fix`) → Content fetch (batched) → Language detection
+**Pipeline:** Deduplicate by `path` → Language cache lookup → Open PR filter (`TranslationPullRequestValidityManager`: skip when mergeable, fork content reads as translated, and no unresolved `CHANGES_REQUESTED` review after the latest runner commit; re-queue on conflict, out of sync, `not_translated`, or `needs_maintainer_fix`) → Content fetch (batched) → Language detection
 
 **Source content (`getFile`):** After the PR filter, each candidate is loaded with `repos.getContent` on the **upstream** repository at the **default branch** (`main`), using `file.path`. The runner does **not** read blobs from the fork or from a `translate/...` branch tip, so an existing translation on a topic branch cannot be mistaken for English source.
 
@@ -306,7 +301,7 @@ stateDiagram-v2
 **Operations:**
 
 - **Existing PR guard:** Before branch work, `processFile` checks `findPullRequestByBranch` + `checkPullRequestStatus`. Mergeable open PRs without pending maintainer feedback skip translate/commit (belt-and-suspenders if a path slipped past discovery).
-- **Maintainer feedback:** When `invalidReason === needs_maintainer_fix`, reuses branch and PR, loads PR issue comments after the latest runner commit, and runs a **full re-translate** with those bodies in the LLM `MAINTAINER REVIEW` prompt (see [For React Docs Maintainers](For-React-Docs-Maintainers)).
+- **Maintainer feedback:** When `invalidReason === needs_maintainer_fix`, reuses branch and PR, loads **`CHANGES_REQUESTED` review bodies** submitted after the latest runner commit, and runs a **full re-translate** with those bodies in the LLM `MAINTAINER REVIEW` prompt (see [For React Docs Maintainers](For-React-Docs-Maintainers)).
 - Branch: `createOrGetTranslationBranch` (reuses existing or creates new)
 - Translate: frontmatter `description` (when present) plus markdown body via the **segment-first** path ([Markdown body translation](#markdown-body-translation)); legacy full-body or chunked translation when segment extraction or batching cannot complete safely
 - Commit: `commitTranslation` → `createOrUpdatePullRequest` (see [Branch-tip SHA before commit](#branch-tip-sha-before-commit))
@@ -365,7 +360,7 @@ flowchart TD
 
 #### Stale PR conflict handling
 
-**Discovery (`filterByPRs`):** Open PRs are listed; files touched by a PR get `checkPullRequestStatus`. Valid (mergeable, translated, no pending maintainer feedback) PRs cause the file to be skipped. Conflicted or indeterminate PRs are **kept in the work queue** and summarized in `invalidPRsByFile` for messaging in a **new** PR body (`> [!NOTE]` via [`pr-body.builder.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/pr-body.builder.ts)) — the old PR is **not** closed during discovery.
+**Discovery (`filterByPRs`):** Open PRs are listed; files touched by a PR get `checkPullRequestStatus`. Valid (mergeable, translated, no unresolved `CHANGES_REQUESTED` review) PRs cause the file to be skipped. Conflicted or indeterminate PRs are **kept in the work queue** and summarized in `invalidPRsByFile` for messaging in a **new** PR body (`> [!NOTE]` via [`pr-body.builder.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/pr-body.builder.ts)) — the old PR is **not** closed during discovery.
 
 Each new translation PR body also links reviewers to [For React Docs Maintainers](https://github.com/NivaldoFarias/translate-react/wiki/For-React-Docs-Maintainers) (locale-specific text from the PR template).
 
