@@ -134,6 +134,24 @@ Workflow job and step timeouts: [Workflow: Parallel matrix locales](Workflow#par
 
 Workflow-level failures: [Workflow: Error recovery](Workflow#error-recovery).
 
+## Locale registry (`.github/locales.json`)
+
+Poll and manual translation matrix jobs read [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json). Each row must include `lang`, `upstream_owner`, `upstream_name`, `fork_name`, and `translation_guidelines_file`.
+
+| Field                         | Required | Description                                                                                                                                                        |
+| ----------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `lang`                        | yes      | Locale id passed to `TARGET_LANGUAGE` in matrix jobs                                                                                                               |
+| `upstream_owner`              | yes      | GitHub owner of the locale docs source repo (usually `reactjs`)                                                                                                    |
+| `upstream_name`               | yes      | Locale upstream repo name (e.g. `pt-br.react.dev`)                                                                                                                 |
+| `fork_name`                   | yes      | Fork repo name under the fork owner                                                                                                                                |
+| `translation_guidelines_file` | yes      | Guidelines filename at the fork default branch                                                                                                                     |
+| `fork_owner`                  | no       | GitHub owner for this locale's fork when it differs from the workflow default (`GITHUB_REPOSITORY_OWNER`). Omit for forks under the same owner as the runner repo. |
+
+When `fork_owner` is omitted, poll and resolve-matrix stamp `fork_owner` on each matrix row from the workflow context. When set, that value is used for the locale row only.
+
+> [!NOTE]
+> [`create-github-app-token`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml) still requests a token for `github.repository_owner`. Forks under a **different** owner need a follow-up workflow/auth change (per-job token scoped to `matrix.fork_owner`, or PAT fallback) before translation jobs can commit to those forks.
+
 ---
 
 [^gh-pat-token]: Optional fallback token for permission-related failures. When the primary `GH_TOKEN` receives a `403` (`Forbidden`) error, the client automatically retries with this PAT. Useful when GitHub App tokens have different permission scopes than PATs for certain operations.
