@@ -31,11 +31,11 @@ When remark reports parse warnings, or segment batches fail after in-batch recov
 
 ## Why did a page use full-body fallback?
 
-Check logs at `LOG_LEVEL=debug` for `Segment extraction unsafe` or `Segment batch translation failed; falling back to full-body translation`. Common causes: remark parse warnings on unusual MDX, persistent batch failures after split and per-segment retries, or maintainer-feedback remediation (always full-file). Fallback is expected and safe; the file still translates.
+Check logs at `LOG_LEVEL=debug` for `Segment extraction unsafe` or `Segment batch translation failed; falling back to full-body translation`. Common causes: remark parse warnings on unusual MDX, or persistent batch failures after split and per-segment retries. Fallback is expected and safe; the file still translates.
 
-## How does maintainer PR feedback work?
+## How do I fix a bot PR after requesting changes?
 
-Submit a pull request review with **Request changes** on an open bot PR after the latest runner commit. The next run reuses the branch and PR, then **full re-translates** the file with your review bodies in the LLM prompt. Conversation comments alone do not trigger remediation. Details: [For React Docs Maintainers: Review feedback](For-React-Docs-Maintainers#review-feedback-the-bot-applies).
+Edit the file on the PR branch and push. The runner does not re-translate from review text. See [For React Docs Maintainers: Applying review feedback](For-React-Docs-Maintainers#applying-review-feedback).
 
 ## How do I report a bug or request a feature?
 

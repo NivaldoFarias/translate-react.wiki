@@ -275,7 +275,7 @@ flowchart LR
     G -->|No| E
 ```
 
-**Pipeline:** Deduplicate by `path` → Language cache lookup → Open PR filter (`TranslationPullRequestValidityManager`: skip when mergeable, fork content reads as translated, and no unresolved `CHANGES_REQUESTED` review after the latest runner commit; re-queue on conflict, out of sync, `not_translated`, or `needs_maintainer_fix`) → Content fetch (batched) → Language detection
+**Pipeline:** Deduplicate by `path` → Language cache lookup → Open PR filter (`TranslationPullRequestValidityManager`: skip when mergeable and fork content reads as translated; re-queue on conflict, out of sync, or `not_translated`) → Content fetch (batched) → Language detection
 
 **Source content (`getFile`):** After the PR filter, each candidate is loaded with `repos.getContent` on the **upstream** repository at the **default branch** (`main`), using `file.path`. The runner does **not** read blobs from the fork or from a `translate/...` branch tip, so an existing translation on a topic branch cannot be mistaken for English source.
 
@@ -300,8 +300,8 @@ stateDiagram-v2
 
 **Operations:**
 
-- **Existing PR guard:** Before branch work, `processFile` checks `findPullRequestByBranch` + `checkPullRequestStatus`. Mergeable open PRs without pending maintainer feedback skip translate/commit (belt-and-suspenders if a path slipped past discovery).
-- **Maintainer feedback:** When `invalidReason === needs_maintainer_fix`, reuses branch and PR, loads **`CHANGES_REQUESTED` review bodies** submitted after the latest runner commit, and runs a **full re-translate** with those bodies in the LLM `MAINTAINER REVIEW` prompt (see [For React Docs Maintainers](For-React-Docs-Maintainers)).
+- **Existing PR guard:** Before branch work, `processFile` checks `findPullRequestByBranch` + `checkPullRequestStatus`. Mergeable open PRs with translated fork content skip translate/commit (belt-and-suspenders if a path slipped past discovery).
+- **Out of sync:** When `invalidReason === out_of_sync`, reuses branch and PR, refreshes the branch from the fork default tip, re-translates from upstream English, and updates the PR body (see [For React Docs Maintainers](For-React-Docs-Maintainers)).
 - Branch: `createOrGetTranslationBranch` (reuses existing or creates new)
 - Translate: frontmatter `description` (when present) plus markdown body via the **segment-first** path ([Markdown body translation](#markdown-body-translation)); legacy full-body or chunked translation when segment extraction or batching cannot complete safely
 - Commit: `commitTranslation` → `createOrUpdatePullRequest` (see [Branch-tip SHA before commit](#branch-tip-sha-before-commit))
@@ -340,7 +340,7 @@ flowchart TD
 2. **Completion truncation or id mismatch on multi-item batches:** split the batch in half and retry.
 3. **Persistent batch failure:** retry each segment individually.
 
-**Legacy fallback** (`translateMarkdownBodyLegacy`): used when remark reports parse warnings, segment batch translation throws after recovery, or maintainer remediation runs a full-file pass. On this path only, optional `MASK_VERBATIM_LARGE_FENCES` may replace very large fences with HTML comment placeholders before the LLM ([`markdown-verbatim-fences.util.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/utils/markdown-verbatim-fences.util.ts)); prose inside those fences is not translated while masked. Oversized bodies use `ChunksManager` and the `CHUNKS` budget in [`chunking.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunking.constants.ts).
+**Legacy fallback** (`translateMarkdownBodyLegacy`): used when remark reports parse warnings or segment batch translation throws after recovery. On this path only, optional `MASK_VERBATIM_LARGE_FENCES` may replace very large fences with HTML comment placeholders before the LLM ([`markdown-verbatim-fences.util.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/utils/markdown-verbatim-fences.util.ts)); prose inside those fences is not translated while masked. Oversized bodies use `ChunksManager` and the `CHUNKS` budget in [`chunking.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunking.constants.ts).
 
 **Logs (`LOG_LEVEL=debug`):** `Segment translation metrics` (segment count, translatable char ratio), `LLM segment batch call successful` (batch size, token usage, `partialFollowUpRounds`), and fallback lines `Segment extraction unsafe` or `Segment batch translation failed; falling back to full-body translation`.
 
@@ -360,7 +360,7 @@ flowchart TD
 
 #### Stale PR conflict handling
 
-**Discovery (`filterByPRs`):** Open PRs are listed; files touched by a PR get `checkPullRequestStatus`. Valid (mergeable, translated, no unresolved `CHANGES_REQUESTED` review) PRs cause the file to be skipped. Conflicted or indeterminate PRs are **kept in the work queue** and summarized in `invalidPRsByFile` for messaging in a **new** PR body (`> [!NOTE]` via [`pr-body.builder.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/pr-body.builder.ts)) — the old PR is **not** closed during discovery.
+**Discovery (`filterByPRs`):** Open PRs are listed; files touched by a PR get `checkPullRequestStatus`. Valid (mergeable, translated) PRs cause the file to be skipped. Conflicted or indeterminate PRs are **kept in the work queue** and summarized in `invalidPRsByFile` for messaging in a **new** PR body (`> [!NOTE]` via [`pr-body.builder.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/pr-body.builder.ts)) — the old PR is **not** closed during discovery.
 
 Each new translation PR body also links reviewers to [For React Docs Maintainers](https://github.com/NivaldoFarias/translate-react/wiki/For-React-Docs-Maintainers) (locale-specific text from the PR template).
 

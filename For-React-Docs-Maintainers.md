@@ -14,9 +14,10 @@ An open bot PR is **skipped** on the next run only when all of the following hol
 
 - The PR is mergeable with its base (no conflicts)
 - Fork content on the translation branch reads as translated (language detection)
-- No unresolved **`CHANGES_REQUESTED`** pull request review from a qualifying reviewer **after** the latest `docs: translate …` commit on that branch
 
-Otherwise the file stays in the work queue. See [Workflow: Stage 4](Workflow#stage-4-file-filtering) and [Stage 5](Workflow#stage-5-batch-translation).
+Pending **`CHANGES_REQUESTED`** reviews do **not** invalidate the PR or trigger a new translation. Fix issues on the branch yourself, or close the PR and let a later upstream change queue a fresh run.
+
+See [Workflow: Stage 4](Workflow#stage-4-file-filtering) and [Stage 5](Workflow#stage-5-batch-translation).
 
 ## Conflicted or stale PRs
 
@@ -31,36 +32,26 @@ If an older PR on the same path cannot merge, discovery **keeps the file in the 
 - Human-review opening paragraph in the PR body: treat as required maintainer attention, not optional flavor text
 - Advisory validation `<details>` (when present): mechanical checks failed but the PR still opened; fix listed items before merge
 
-## Review feedback the bot applies
+## Applying review feedback
 
-When review feedback invalidates an otherwise valid PR, the next run:
+The runner does **not** re-translate from pull request reviews. After **Request changes**, fix the translation on the `translate/…` branch yourself (edit the file, push to the branch), then re-request review.
 
-1. **Reuses** the same `translate/…` branch and open PR
-2. **Re-translates the entire file** from current upstream English (one LLM pass)
-3. Injects your **`CHANGES_REQUESTED` review bodies** and matching **inline review comments** into the LLM system prompt under **MAINTAINER REVIEW**
+### Practical workflow
 
-There is **no** mechanical `diff` parsing, slug-scoped re-translation, or before/after block swapping today. Write feedback the model can follow on a full pass.
+1. Check out the PR branch locally or use the GitHub web editor on the fork
+2. Apply glossary, locale, and structural fixes directly in the markdown file
+3. Push commits to the same branch; the open PR updates automatically
+4. Resolve the review thread when satisfied
 
-### Who counts and when
+Use the review UI to record what was wrong; that history is for humans, not for an automated follow-up pass.
 
-| Rule                 | Detail                                                                                              |
-| -------------------- | --------------------------------------------------------------------------------------------------- |
-| Trigger              | Submit a pull request review with **Request changes** (`CHANGES_REQUESTED`)                         |
-| Authors              | Repository **members**, **owners**, **collaborators**, and **contributors**                         |
-| Timing               | Review must be submitted **after** the latest `docs: translate …` commit on the PR branch           |
-| Superseded           | If your **newest** review after that commit is **Approve** or **Comment**, remediation does not run |
-| Closed or merged PRs | Ignored                                                                                             |
+### Writing useful review notes
 
-> [!IMPORTANT]
-> Use **Request changes** on the PR review UI for actionable fixes. Conversation comments and `@`-mentions do not trigger automated remediation. Inline diff comments count when they are part of a **`CHANGES_REQUESTED`** review; put broader instructions in the review summary when possible.
+Even though the bot will not parse reviews automatically, clear notes help the next human editor:
 
-### Writing effective feedback
-
-- Put actionable instructions in the **review body** (the summary GitHub shows with your review decision) or in **inline comments** on the diff when you submit **Request changes**
 - Quote the wrong excerpt and state the expected wording or terminology
 - Reference glossary terms or locale rules when relevant
-- For heading fixes, include the slug comment from the file (e.g. `{/*troubleshooting*/}`) so the model can locate the section
-- Before/after examples and `diff`-style snippets are fine as **hints**; the runner does not apply them mechanically
+- For heading fixes, include the slug comment from the file (e.g. `{/*troubleshooting*/}`)
 
 Example review body:
 
@@ -68,13 +59,9 @@ Example review body:
 Na seção `{/*opting-out-of-an-animation*/}`: “opt-out” deve ser “desativar”, não “otimizar para fora”.
 ```
 
-### What does not trigger remediation
+### When upstream changes again
 
-- PR conversation comments without a **`CHANGES_REQUESTED`** review
-- **`Comment`** or **`Approve`** reviews when that is your latest review after the runner commit
-- Reviews from outside collaborators (`NONE`, `FIRST_TIMER`, etc.) and bots (`github-actions[bot]`, `vercel[bot]`)
-- Reviews submitted before the latest runner translation commit on the branch
-- Comments on closed or merged PRs
+If English source changes on `reactjs/<lang>.react.dev` while your PR is open, poll may refresh the same branch from upstream (`out_of_sync`). That is a full re-translation from current English, not a review-driven fix. Re-check your manual edits after such a refresh.
 
 ## Progress comments
 
