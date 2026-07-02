@@ -332,7 +332,7 @@ flowchart TD
 
 **Frozen (never sent to the LLM on the segment path):** fenced code blocks, inline code, MDX expressions (including `{/*slug*/}` comments), JSX component wrappers.
 
-**Segment batches:** `remark-parse` + `remark-mdx` + `remark-gfm` extract segments with byte offsets; [`packSegmentsIntoBatches`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/markdown/segments/segment-batch.util.ts) respects the chunking token budget and caps at **55 segments per batch** (`SEGMENT_BATCH_MAX_ITEMS_PER_BATCH`). The LLM receives opaque `sN` keys in JSON (not long mdast paths); responses are remapped before reinsert. [`TranslationLlmClient.callLanguageModelSegmentBatch`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/llm/translation-llm.client.ts) handles structured JSON validation.
+**Segment batches:** `remark-parse` + `remark-mdx` + `remark-gfm` extract segments with byte offsets; [`packSegmentsIntoBatches`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/markdown/segments/segment-batch.util.ts) respects the chunking token budget and estimated JSON response size, and caps at **20 segments per batch** (`SEGMENT_BATCH_MAX_ITEMS_PER_BATCH`). The LLM receives opaque `sN` keys in JSON (not long mdast paths); responses are remapped before reinsert. [`TranslationLlmClient.callLanguageModelSegmentBatch`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/llm/translation-llm.client.ts) handles structured JSON validation.
 
 **In-batch recovery (before fallback):**
 
@@ -360,22 +360,28 @@ flowchart TD
 
 #### Stale PR conflict handling
 
-**Discovery (`filterByPRs`):** Open PRs are listed; files touched by a PR get `checkPullRequestStatus`. Valid (mergeable, translated) PRs cause the file to be skipped. Conflicted or indeterminate PRs are **kept in the work queue** and summarized in `invalidPRsByFile` for messaging in a **new** PR body (`> [!NOTE]` via [`pr-body.builder.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/pr-body.builder.ts)) — the old PR is **not** closed during discovery.
+**Discovery (`filterByPRs`):** Open PRs are listed; files touched by a PR get `checkPullRequestStatus`. Valid (mergeable, translated) PRs cause the file to be skipped. `out_of_sync` PRs (open, mergeable state indicates conflict) are **kept in the work queue** and summarized in `invalidPRsByFile` for messaging in the pull request body (`> [!NOTE]` via [`pr-body.builder.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/pr-body.builder.ts)) — the PR is **not** closed during discovery.
 
-Each new translation PR body also links reviewers to [For React Docs Maintainers](https://github.com/NivaldoFarias/translate-react/wiki/For-React-Docs-Maintainers) (locale-specific text from the PR template).
+Each translation PR body also links reviewers to [For React Docs Maintainers](https://github.com/NivaldoFarias/translate-react/wiki/For-React-Docs-Maintainers) (locale-specific text from the PR template).
 
-**Translation (`createOrGetTranslationBranch` / `createOrUpdatePullRequest`):** When an existing branch or upstream PR is conflicted, the workflow closes the PR with a comment, deletes the translation branch, and creates a fresh branch/commit/PR — regardless of who opened the original PR.
+**Translation (`TranslationBranchLifecycleManager.prepareTranslationBranch`):** Behavior depends on why the existing PR is invalid:
+
+- **`out_of_sync`** (the common conflict case reaching this stage): the branch is refreshed from the fork default tip via `refreshTranslationBranchPreservePr`, and the **same PR is reused** — reset in place, not closed. `openTranslationPullRequest` updates that PR's body instead of opening a new one.
+- **Any other invalid reason with an existing branch/PR** (`recreateTranslationBranchClosePr`): if the PR has a qualifying `APPROVED` review, the branch is refreshed and the PR is preserved the same way. Otherwise the workflow comments and closes the PR, deletes the translation branch, and creates a fresh branch for a new PR.
 
 ```mermaid
 flowchart TD
     A[Existing PR at translate time] --> B{"checkPullRequestStatus polls if mergeable null"}
-    B -->|clean| C[Reuse branch / PR]
-    B -->|"dirty / unknown / null after retries"| D[Conflicts]
-    D --> E[Comment + close PR]
-    E --> F[Delete translation branch]
-    F --> G[Re-translate from current upstream]
-    G --> H[Open new PR]
-    H --> I[Optional: invalidPRsByFile notice in body]
+    B -->|clean| C[Reuse branch / PR, skip translation]
+    B -->|"dirty / unknown / null after retries"| D{invalidReason}
+    D -->|out_of_sync| E[Refresh branch, keep same PR]
+    D -->|other + approved review| E
+    D -->|other, no approved review| F[Comment + close PR]
+    F --> G[Delete translation branch]
+    G --> H[Create fresh branch]
+    E --> I[Re-translate from current upstream]
+    H --> I
+    I --> J[Commit + open or update PR]
 ```
 
 **Conflict detection:** The workflow fetches `mergeable` and `mergeable_state` for each existing PR. GitHub computes `mergeable` asynchronously, so when the value is `null` the workflow polls up to 3 times (2 s apart). A PR is treated as conflicted when:
@@ -384,17 +390,9 @@ flowchart TD
 - `mergeable === false` and `mergeable_state === "unknown"`
 - `mergeable` remains `null` after all polling attempts (conservative fallback)
 
-**Complete rewrite (during translation, not during discovery filtering):** the workflow:
-
-1. Closes the conflicted PR with an explanatory comment
-2. Deletes the stale translation branch
-3. Uses freshly fetched source content for the new translation
-4. Commits on a new or recreated branch
-5. Opens a new PR; the body may include context from `invalidPRsByFile` when that metadata was captured earlier
-
 **Why not merge conflicts by hand:** merging hunks tends to mix old and new wording in one file. Re-translating from the current upstream keeps tone and glossary usage consistent and avoids a custom three-way merge for prose.
 
-When `invalidPRsByFile` is set from discovery, the PR body adds a `> [!NOTE]` conflict notice. Every PR body opens with a human-review paragraph from the locale template, then a `> [!TIP]` linking to [For React Docs Maintainers](For-React-Docs-Maintainers). Advisory post-translation guard failures add a grouped `<details>` validation section when `reviewerNotices` is non-empty.
+When `invalidPRsByFile` is set from discovery, the PR body adds a `> [!NOTE]` conflict notice describing the refreshed branch (not a closed/recreated PR). Every PR body opens with a human-review paragraph from the locale template, then a `> [!TIP]` linking to [For React Docs Maintainers](For-React-Docs-Maintainers). Advisory post-translation guard failures add a grouped `<details>` validation section when `reviewerNotices` is non-empty.
 
 ### Stage 6: Progress Reporting
 
@@ -448,7 +446,7 @@ flowchart TD
 **Error handling strategy:**
 
 - **Per file:** On failure after branch work, `cleanupFailedTranslation` deletes the translation branch when possible; the result is stored with `error` set; processing continues with the next file unless the circuit breaker trips.
-- **Circuit breaker:** After `MAX_CONSECUTIVE_FAILURES` consecutive failures, `processFile` throws before starting the next file’s work. That rejection propagates through `Promise.all` in the current batch, so `processBatches` stops and **`run()` fails**; later batches are not processed.
+- **Circuit breaker:** After `MAX_CONSECUTIVE_FAILURES` consecutive failures, `processFile` throws before starting the next file’s work. Files within a batch process serially (not concurrently), so that rejection stops the `for`-loop in `processBatch` immediately, `processBatches` stops, and **`run()` fails**; later batches are not processed.
 - **Workflow-level:** `RunnerService.run()` wraps the body in `try`/`catch`, logs `Translation workflow failed`, then **rethrows** so `main` can exit with code `1`.
 
 ### Empty discovery (no files to translate)

@@ -111,13 +111,15 @@ graph TB
 
 ## Service architecture
 
-A single **GitHubService** exposes all GitHub operations, internally composing three implementation classes:
+A single **GitHubService** exposes all GitHub operations, internally composing five implementation classes:
 
 ```mermaid
 classDiagram
     class GitHubService {
         -repository: GitHubRepository
-        -content: GitHubContent
+        -repositoryContent: GitHubRepositoryContent
+        -pullRequest: GitHubPullRequest
+        -progressIssue: GitHubProgressIssue
         -branch: GitHubBranch
     }
     class GitHubRepository {
@@ -125,17 +127,28 @@ classDiagram
         +getRepositoryTree()
         +syncFork()
     }
-    class GitHubContent {
-        +getFileContent()
-        +createOrUpdatePullRequest()
+    class GitHubRepositoryContent {
+        +getFile()
         +commitTranslation()
     }
+    class GitHubPullRequest {
+        +createPullRequest()
+        +updatePullRequestBody()
+        +checkPullRequestStatus()
+    }
+    class GitHubProgressIssue {
+        +commentCompiledResultsOnIssue()
+    }
     class GitHubBranch {
-        +createOrGetTranslationBranch()
-        +cleanupBranch()
+        +createBranch()
+        +getBranch()
+        +refreshTranslationBranchPreservePr()
+        +deleteBranch()
     }
     GitHubService *-- GitHubRepository
-    GitHubService *-- GitHubContent
+    GitHubService *-- GitHubRepositoryContent
+    GitHubService *-- GitHubPullRequest
+    GitHubService *-- GitHubProgressIssue
     GitHubService *-- GitHubBranch
 ```
 
@@ -151,13 +164,15 @@ Code under `src/app/services/runner/`. [`RunnerService.run()`](https://github.co
 
 ### GitHub Service
 
-Single public API (`services/github/`) for all GitHub operations. Internally composes three classes:
+Single public API (`services/github/`) for all GitHub operations. Internally composes five classes:
 
 - **GitHubRepository**: Fork sync, tree fetching (`.md` in `src/`), token verification, translation guidelines retrieval
-- **GitHubContent**: Upstream default-branch source reads (`getFile`), PR listing/create/update (with retried PR file lists), commits (branch-tip `sha` before contents API writes), progress-issue comments
-- **GitHubBranch**: Translation branch creation (`translate/{file-path}`), cleanup, deletion
+- **GitHubRepositoryContent**: Upstream default-branch source reads (`getFile`), commits (branch-tip `sha` before contents API writes)
+- **GitHubPullRequest**: PR listing/create/update (with retried PR file lists), status/conflict checks, reviews and issue comments
+- **GitHubProgressIssue**: Translation-progress issue comments on the upstream locale repo
+- **GitHubBranch**: Low-level branch create/get/refresh/delete; the runner's `TranslationBranchLifecycleManager` orchestrates branch reuse, reset, and cleanup on top of these
 
-Public methods delegate to the appropriate internal class.
+Public methods delegate to the appropriate internal class. `github.content.ts` is a thin compatibility re-export (`CommitTranslationOptions`, `PullRequestOptions`) kept for existing imports.
 
 ### Translator Service
 
@@ -246,7 +261,7 @@ All errors result in `process.exit(1)`.
 ## Design patterns
 
 - **Runner**: `BaseRunnerService` holds state and workflow-stage helpers; `RunnerService` implements `run()`
-- **GitHub**: `GitHubService` composes repository, content, and branch helpers behind one facade
+- **GitHub**: `GitHubService` composes repository, repository-content, pull request, progress-issue, and branch helpers behind one facade
 - **Translator**: `TranslatorService` orchestrates; `TranslationLlmClient` owns transport; guards are pluggable under `validation/guards/`
 
 ## Dependency injection

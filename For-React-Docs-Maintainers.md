@@ -21,7 +21,7 @@ See [Workflow: Stage 4](Workflow#stage-4-file-filtering) and [Stage 5](Workflow#
 
 ## Conflicted or stale PRs
 
-If an older PR on the same path cannot merge, discovery **keeps the file in the work queue** and does not close the old PR during discovery. During translation, the workflow may close the conflicted PR, delete the branch, and open a **new** PR whose body can include a `> [!NOTE]` about the closed PR.
+If an open PR on the same path cannot merge with its base (`out_of_sync`), discovery **keeps the file in the work queue** and does not close the PR during discovery. During translation, the branch is refreshed from the current upstream source and **the same PR is reused** (not closed or recreated); its body is updated with a `> [!NOTE]` about the refresh. An open PR with a qualifying `APPROVED` review is preserved the same way even for other invalid reasons. Only an unapproved PR invalid for a reason other than `out_of_sync` gets commented on and closed before a fresh branch and PR are created.
 
 ## Review checklist
 
