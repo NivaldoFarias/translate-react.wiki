@@ -22,6 +22,7 @@
 
 - [Operating forks](Workflow#operating-translate-react-forks)
 - [Upstream polling](Workflow#automated-upstream-polling)
+- [Targeted file re-translation](Workflow#targeted-file-re-translation)
 - [Adding a locale](Workflow#adding-a-locale)
 - [Concurrency](Workflow#translation-workflow-concurrency)
 - [Parallel capacity](Workflow#parallel-matrix-locales--capacity)

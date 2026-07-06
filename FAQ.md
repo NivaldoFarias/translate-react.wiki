@@ -35,7 +35,9 @@ Check logs at `LOG_LEVEL=debug` for `Segment extraction unsafe` or `Segment batc
 
 ## How do I fix a bot PR after requesting changes?
 
-Edit the file on the PR branch and push. The runner does not re-translate from review text. See [For React Docs Maintainers: Applying review feedback](For-React-Docs-Maintainers#applying-review-feedback).
+**Maintainers:** edit the file on the PR branch and push. The runner does not re-translate from review text. See [For React Docs Maintainers: Applying review feedback](For-React-Docs-Maintainers#applying-review-feedback).
+
+**Fork operators:** for one file with an open PR, use [Workflow: Targeted file re-translation](Workflow#targeted-file-re-translation) (`file_path` in Actions or `--file` locally) instead of re-running the whole locale.
 
 ## How do I report a bug or request a feature?
 

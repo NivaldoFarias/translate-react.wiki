@@ -15,7 +15,7 @@ An open bot PR is **skipped** on the next run only when all of the following hol
 - The PR is mergeable with its base (no conflicts)
 - Fork content on the translation branch reads as translated (language detection)
 
-Pending **`CHANGES_REQUESTED`** reviews do **not** invalidate the PR or trigger a new translation. Fix issues on the branch yourself, or close the PR and let a later upstream change queue a fresh run.
+Pending **`CHANGES_REQUESTED`** reviews do **not** invalidate the PR or trigger a new translation on poll. Fix issues on the branch yourself, ask the fork operator for a [targeted file re-translation](Workflow#targeted-file-re-translation), or close the PR and let a later upstream change queue a fresh run.
 
 See [Workflow: Stage 4](Workflow#stage-4-file-filtering) and [Stage 5](Workflow#stage-5-batch-translation).
 
@@ -34,9 +34,12 @@ If an open PR on the same path cannot merge with its base (`out_of_sync`), disco
 
 ## Applying review feedback
 
-The runner does **not** re-translate from pull request reviews. After **Request changes**, fix the translation on the `translate/…` branch yourself (edit the file, push to the branch), then re-request review.
+The runner does **not** re-translate from pull request review text automatically. After **Request changes**, you can:
 
-### Practical workflow
+1. **Edit on the branch** (usual path): fix the translation on the `translate/…` branch yourself, push, then re-request review.
+2. **Ask the fork operator** to run a [targeted file re-translation](Workflow#targeted-file-re-translation) for that path when a full LLM refresh with updated locale rules is preferable to hand-editing.
+
+### Practical workflow (manual edits)
 
 1. Check out the PR branch locally or use the GitHub web editor on the fork
 2. Apply glossary, locale, and structural fixes directly in the markdown file

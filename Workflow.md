@@ -3,6 +3,7 @@
 - [Overview](#overview)
   - [Actual `run()` order](#actual-run-order)
 - [Automated upstream polling](#automated-upstream-polling)
+  - [Targeted file re-translation](#targeted-file-re-translation)
   - [Translation workflow concurrency](#translation-workflow-concurrency)
   - [Parallel matrix locales — capacity](#parallel-matrix-locales--capacity)
   - [Adding a locale](#adding-a-locale)
@@ -101,18 +102,41 @@ flowchart TD
 For each `lang` in the registry, the workflow stores the processed upstream tip in a repository variable:
 
 - Name: `UPSTREAM_SHA_<LANG>` with hyphens mapped to underscores (e.g. `pt-br` → `UPSTREAM_SHA_PT_BR`)
-- Updated: only after a **successful** matrix job for that locale (`Record upstream SHA` step)
+- Updated: only after a **successful** matrix job for that locale (`Record upstream SHA` step), and **not** when a manual run sets `file_path` (targeted refresh only)
 - Read: poll job via [`UpstreamShaVariableReader`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/services/upstream/upstream-sha-variable.reader.ts)
 
 If a translation run fails, the variable is left unchanged so the next poll still sees a mismatch and can retry.
 
 ### Triggers
 
-| Trigger                             | Workflow       | Behaviour                                                                     |
-| ----------------------------------- | -------------- | ----------------------------------------------------------------------------- |
-| Cron `0 */6 * * *`                  | `poll.yml`     | Poll all locales; call translation only for changed upstreams                 |
-| Manual **Poll upstream React docs** | `poll.yml`     | Same poll; enable **dry run** to log changes without starting translation     |
-| Manual **Run Translation Workflow** | `workflow.yml` | Skip poll; run `ci:resolve-matrix` for `langs` input (empty = all configured) |
+| Trigger                             | Workflow       | Behaviour                                                                                                                                                                                                                                       |
+| ----------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cron `0 */6 * * *`                  | `poll.yml`     | Poll all locales; call translation only for changed upstreams                                                                                                                                                                                   |
+| Manual **Poll upstream React docs** | `poll.yml`     | Same poll; enable **dry run** to log changes without starting translation                                                                                                                                                                       |
+| Manual **Run Translation Workflow** | `workflow.yml` | Skip poll; run `ci:resolve-matrix` for `langs` input (empty = all configured). Optional `file_path` limits the run to one repository path and refreshes that file in place (see [Targeted file re-translation](#targeted-file-re-translation)). |
+
+### Targeted file re-translation
+
+Use this when a single page needs a fresh LLM pass while keeping the existing open PR (for example after tightening locale prompt rules or responding to maintainer review on one file). Poll and normal full-locale runs still skip paths with mergeable open PRs.
+
+**GitHub Actions:** **Run Translation Workflow** → set `langs` to one locale and `file_path` to the repository path (for example `src/content/reference/rsc/use-client.md`). The workflow passes `--file` to `bun run start`, re-translates only that path, refreshes the `translate/…` branch without closing the PR, and **does not** update `UPSTREAM_SHA_*` (upstream default did not change).
+
+**Local CLI:**
+
+```bash
+bun run start -- \
+  --lang ru \
+  --file src/content/reference/rsc/use-client.md \
+  --fork-owner <fork-owner> \
+  --fork-name ru.react.dev \
+  --upstream-owner reactjs \
+  --upstream-name en.react.dev \
+  --translation-guidelines-file TRANSLATION.md
+```
+
+Repeat `--file` or pass comma-separated paths in one value. Setting any `--file` value writes `TRANSLATION_FILE_PATHS` before env validation. See [Configuration: Translation settings](Configuration#translation-settings).
+
+Maintainer review workflow: [For React Docs Maintainers: Applying review feedback](For-React-Docs-Maintainers#applying-review-feedback).
 
 ### Translation workflow concurrency
 
@@ -275,7 +299,7 @@ flowchart LR
     G -->|No| E
 ```
 
-**Pipeline:** Deduplicate by `path` → Language cache lookup → Open PR filter (`TranslationPullRequestValidityManager`: skip when mergeable and fork content reads as translated; re-queue on conflict, out of sync, or `not_translated`) → Content fetch (batched) → Language detection
+**Pipeline:** Deduplicate by `path` → optional restrict to `TRANSLATION_FILE_PATHS` when set → Language cache lookup (cache hits bypassed for targeted paths) → Open PR filter (`TranslationPullRequestValidityManager`: skip when mergeable and fork content reads as translated, except for targeted paths; re-queue on conflict, out of sync, `not_translated`, or targeted re-translation) → Content fetch (batched) → Language detection
 
 **Source content (`getFile`):** After the PR filter, each candidate is loaded with `repos.getContent` on the **upstream** repository at the **default branch** (`main`), using `file.path`. The runner does **not** read blobs from the fork or from a `translate/...` branch tip, so an existing translation on a topic branch cannot be mistaken for English source.
 
@@ -300,8 +324,9 @@ stateDiagram-v2
 
 **Operations:**
 
-- **Existing PR guard:** Before branch work, `processFile` checks `findPullRequestByBranch` + `checkPullRequestStatus`. Mergeable open PRs with translated fork content skip translate/commit (belt-and-suspenders if a path slipped past discovery).
+- **Existing PR guard:** Before branch work, `processFile` checks `findPullRequestByBranch` + `checkPullRequestStatus`. Mergeable open PRs with translated fork content skip translate/commit unless the path is listed in `TRANSLATION_FILE_PATHS`.
 - **Out of sync:** When `invalidReason === out_of_sync`, reuses branch and PR, refreshes the branch from the fork default tip, re-translates from upstream English, and updates the PR body (see [For React Docs Maintainers](For-React-Docs-Maintainers)).
+- **Targeted re-translation:** When `TRANSLATION_FILE_PATHS` includes the file, the same branch/PR refresh path as `out_of_sync` applies even if the PR is otherwise valid.
 - Branch: `createOrGetTranslationBranch` (reuses existing or creates new)
 - Translate: frontmatter `description` (when present) plus markdown body via the **segment-first** path ([Markdown body translation](#markdown-body-translation)); legacy full-body or chunked translation when segment extraction or batching cannot complete safely
 - Commit: `commitTranslation` → `createOrUpdatePullRequest` (see [Branch-tip SHA before commit](#branch-tip-sha-before-commit))
@@ -367,6 +392,7 @@ Each translation PR body also links reviewers to [For React Docs Maintainers](ht
 **Translation (`TranslationBranchLifecycleManager.prepareTranslationBranch`):** Behavior depends on why the existing PR is invalid:
 
 - **`out_of_sync`** (the common conflict case reaching this stage): the branch is refreshed from the fork default tip via `refreshTranslationBranchPreservePr`, and the **same PR is reused** — reset in place, not closed. `openTranslationPullRequest` updates that PR's body instead of opening a new one.
+- **`TRANSLATION_FILE_PATHS`** (targeted re-translation with an open PR): same refresh-in-place behavior as `out_of_sync`.
 - **Any other invalid reason with an existing branch/PR** (`recreateTranslationBranchClosePr`): if the PR has a qualifying `APPROVED` review, the branch is refreshed and the PR is preserved the same way. Otherwise the workflow comments and closes the PR, deletes the translation branch, and creates a fresh branch for a new PR.
 
 ```mermaid

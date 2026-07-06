@@ -40,7 +40,7 @@ Set in `.env` or in the GitHub Actions environment:
 
 | Variable             | Default                                    | Description                                                                                                   |
 | -------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `LLM_MODEL`          | `google/gemini-2.0-flash-exp:free`         | Model ID for translation                                                                                      |
+| `LLM_MODEL`          | `openai/gpt-oss-20b:free`                  | Model ID for translation                                                                                      |
 | `LLM_API_BASE_URL`   | `https://openrouter.ai/api/v1`             | LLM API endpoint                                                                                              |
 | `OPENAI_PROJECT_ID`  | —                                          | Optional: OpenAI project ID for tracking                                                                      |
 | `MAX_TOKENS`         | `8192`                                     | Maximum tokens per LLM response                                                                               |
@@ -59,6 +59,7 @@ Set in `.env` or in the GitHub Actions environment:
 | `SOURCE_LANGUAGE`                       | `en`    | Source locale for detection labels; React English docs — default `en`, omit in CI                                                                                                                                                                     |
 | `BATCH_SIZE`                            | `1`     | Files to process in parallel                                                                                                                                                                                                                          |
 | `TRANSLATION_GUIDELINES_FILE`           | —       | Override guidelines filename (skips auto-discovery)                                                                                                                                                                                                   |
+| `TRANSLATION_FILE_PATHS`                | —       | Comma-separated repository paths for targeted re-translation; limits discovery to those paths and bypasses valid-PR skip. Set via `--file` / `-f` on the CLI or `file_path` on manual **Run Translation Workflow**. See [Workflow: Targeted file re-translation](Workflow#targeted-file-re-translation). |
 | `MASK_VERBATIM_LARGE_FENCES`            | `false` | Legacy full-body fallback only: when `true`, very large fences are sent as short HTML placeholders to the LLM and restored afterward (prose **inside** those fences is not translated while masked). The default segment path uses the unmasked body. |
 | `MASK_VERBATIM_LARGE_FENCES_MIN_TOKENS` | `120`   | Tiktoken-based threshold (same estimator as chunking) for treating a fence as verbatim when masking is enabled on the legacy path                                                                                                                     |
 | `LLM_MAX_REQUESTS_PER_MINUTE`           | `0`     | Max LLM requests per rolling minute (`0` disables); see schema JSDoc for OpenRouter free-tier use                                                                                                                                                     |
@@ -127,6 +128,7 @@ Workflow job and step timeouts: [Workflow: Parallel matrix locales](Workflow#par
 | GitHub API error (`404` / `403` / `429`)                | Verify repository and token scope; tool auto-retries on rate limit                                                                                     |
 | LLM API error (quota / rate limit)                      | Check API credits; lower `MAX_LLM_CONCURRENCY` or set `LLM_MAX_REQUESTS_PER_MINUTE`; see [Parallel matrix locales](#parallel-matrix-locales--capacity) |
 | Many locales in one poll run                            | Same as above; or run `workflow_dispatch` with one `langs` value at a time                                                                             |
+| Refresh one file with an open PR                        | Manual **Run Translation Workflow** with `file_path`, or local `bun run start -- --file <path>` — see [Workflow: Targeted file re-translation](Workflow#targeted-file-re-translation) |
 
 ### Debug mode
 
