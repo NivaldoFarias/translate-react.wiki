@@ -40,7 +40,7 @@ Set in `.env` or in the GitHub Actions environment:
 
 | Variable             | Default                                    | Description                                                                                                   |
 | -------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `LLM_MODEL`          | `openai/gpt-oss-20b:free`                  | Model ID for translation                                                                                      |
+| `LLM_MODEL`          | `openai/gpt-oss-20b:free`                  | Model ID for translation. Manual [Smoke Workflow](Workflow#manual-workflow-smoke-smokeyml) dispatch can override via the `llm_model` input without changing environment variables. |
 | `LLM_API_BASE_URL`   | `https://openrouter.ai/api/v1`             | LLM API endpoint                                                                                              |
 | `OPENAI_PROJECT_ID`  | —                                          | Optional: OpenAI project ID for tracking                                                                      |
 | `MAX_TOKENS`         | `8192`                                     | Maximum tokens per LLM response                                                                               |

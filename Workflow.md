@@ -8,6 +8,8 @@
   - [Parallel matrix locales — capacity](#parallel-matrix-locales--capacity)
   - [Adding a locale](#adding-a-locale)
 - [Operating translate-react (forks)](#operating-translate-react-forks)
+- [Local LLM exercise (integration tests)](#local-llm-exercise-integration-tests)
+- [Manual workflow smoke (`smoke.yml`)](#manual-workflow-smoke-smokeyml)
 - [Releases and semantic versioning](#releases-and-semantic-versioning)
 - [Stable 1.x expectations](#stable-1x-expectations)
 - [GitHub repository settings (maintainers)](#github-repository-settings-maintainers)
@@ -211,6 +213,29 @@ Rate and cost knobs: [Configuration](Configuration) and [Workflow: Parallel matr
 ## Local LLM exercise (integration tests)
 
 For a real LLM pass with mocked GitHub, use [`tests/integration/workflow.integration.spec.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/integration/workflow.integration.spec.ts) and helpers in [`create-integration-runner.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/integration/create-integration-runner.ts) (markdown under [`tests/fixtures/md/`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/fixtures/md/)). Configure `LLM_API_KEY` and related vars in `.env` the same way as production runs. Integration tests exercise the default segment-batch path; the large react-labs fixture covers multi-batch segment translation.
+
+## Manual workflow smoke (`smoke.yml`)
+
+[`ci:smoke`](https://github.com/NivaldoFarias/translate-react/blob/main/package.json) is the tracked real-LLM harness with mocked GitHub. Locally:
+
+```bash
+bun run ci:smoke -- --profile quick
+bun run ci:smoke -- --profile quick --lang ru
+LLM_MODEL=openai/gpt-oss-20b:free bun run ci:smoke -- --profile workflow
+```
+
+Outputs land in gitignored `.out/` (per-fixture `translated.md` and `pull-request.md`). See [CONTRIBUTING: Workflow smoke](https://github.com/NivaldoFarias/translate-react/blob/main/CONTRIBUTING.md#workflow-smoke).
+
+Manual **[Smoke Workflow](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/smoke.yml)** (`workflow_dispatch`) runs the same harness in Actions. Inputs:
+
+| Input         | Default         | Role                                                                                          |
+| ------------- | --------------- | --------------------------------------------------------------------------------------------- |
+| `profile`     | `quick`         | Fixture set: `quick`, `workflow`, or `full`                                                   |
+| `environment` | `development`   | GitHub Environment for LLM secrets and variables (`development` or `production`)              |
+| `lang`        | `pt-br`         | Target locale (`TARGET_LANGUAGE`); must be registered in [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json) |
+| `llm_model`   | _(empty)_       | When set, replaces the environment `LLM_MODEL` for that run only                              |
+
+The job packs `.out/` to `artifacts/smoke/<lang>-<profile>-<run_id>.tar.gz` and uploads artifact `smoke-<lang>-<profile>-<run_id>`. PR CI uses the same composite action ([`run-workflow-smoke`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/actions/run-workflow-smoke/action.yml)) for the required `pt-br` gate and optional extra locales; those jobs always use the environment `LLM_MODEL` (no dispatch override).
 
 ## Releases and semantic versioning
 
