@@ -1,6 +1,6 @@
 <div align="center"><b>Drafts translation PRs for <code>react.dev</code> locale contributors when upstream changes</b></div>
 
-When react.dev changes in English, [translate-react](https://github.com/NivaldoFarias/translate-react) polls upstream, translates changed pages with an LLM (prose segments only; fences and MDX frozen by default), and opens review-ready PRs on locale forks via the [translate-react bot](https://github.com/apps/translate-react-bot). Setup and badges: [repository README: How it works](https://github.com/NivaldoFarias/translate-react#how-it-works).
+When react.dev changes in English, [translate-react](https://github.com/NivaldoFarias/translate-react) polls upstream, translates changed pages with an LLM (prose segments only; fences and MDX frozen by default), and opens **draft** PRs on locale forks via the [translate-react bot](https://github.com/apps/translate-react-bot). Setup and badges: [repository README: How it works](https://github.com/NivaldoFarias/translate-react#how-it-works).
 
 ## Start here
 

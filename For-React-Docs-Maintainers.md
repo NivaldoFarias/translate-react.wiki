@@ -5,8 +5,10 @@ For people who review PRs on `reactjs/<lang>.react.dev` forks. Operators (fork A
 - Author: [translate-react bot](https://github.com/apps/translate-react-bot) by default; falls back to the fork owner when the bot is not installed
 - Branch: `translate/<path>` (one branch per file under `src/content/`)
 - Source for translation: upstream default branch on `reactjs/<lang>.react.dev`, not the fork topic branch
-- Body: human-review opening paragraph, optional stale-PR `> [!NOTE]`, `> [!TIP]` link to this page, optional advisory validation `<details>` when guards report issues
+- Body: **draft** opening paragraph (manual validation before merge), optional stale-PR `> [!NOTE]`, `> [!TIP]` link to this page, optional advisory validation `<details>` when guards report issues
 - Operator metadata (model, tokens, content ratio, runner version) is logged at `debug` when the PR is built, not shown in the PR body
+
+Bot PRs are **drafts for locale contributors**, not merge-ready translations. Validate the content manually before merging. If you find issues, fix them on the `translate/…` branch (push commits or open a PR targeting that branch on the fork) or use **Request changes** / issue comments on the bot PR.
 
 ## When a PR is treated as finished
 
@@ -29,7 +31,7 @@ If an open PR on the same path cannot merge with its base (`out_of_sync`), disco
 - Frontmatter: `title` unchanged; `description` translated; YAML values on a **single line**
 - Fenced code: function, class, and hook identifiers unchanged; static JSX demo text inside fences unchanged (enforced by the `fenceJsxStaticText` guard on pt-br and similar locale rules elsewhere)
 - Links and paths: no unrelated file edits; one file per PR when possible
-- Human-review opening paragraph in the PR body: treat as required maintainer attention, not optional flavor text
+- Human-review opening paragraph in the PR body: treat as a **draft** that needs manual validation, not optional flavor text
 - Advisory validation `<details>` (when present): mechanical checks failed but the PR still opened; fix listed items before merge
 
 ## Applying review feedback
