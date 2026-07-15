@@ -40,7 +40,7 @@ Set in `.env` or in the GitHub Actions environment:
 
 | Variable             | Default                                    | Description                                                                                                   |
 | -------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `LLM_MODEL`          | `openai/gpt-oss-20b:free`                  | Model ID for translation. Manual [Smoke Workflow](Workflow#manual-workflow-smoke-smokeyml) dispatch can override via the `llm_model` input without changing environment variables. |
+| `LLM_MODEL`          | `openai/gpt-oss-20b:free`                  | Model ID for translation. Override per run with `--model` on `bun run start` / `bun run ci:smoke`, manual **Run Translation Workflow** `llm_model`, or manual **Smoke Workflow** `llm_model` without changing environment variables. |
 | `LLM_API_BASE_URL`   | `https://openrouter.ai/api/v1`             | LLM API endpoint                                                                                              |
 | `OPENAI_PROJECT_ID`  | —                                          | Optional: OpenAI project ID for tracking                                                                      |
 | `MAX_TOKENS`         | `8192`                                     | Maximum tokens per LLM response                                                                               |
@@ -72,11 +72,12 @@ Segment-batch limits (`SEGMENT_BATCH_MAX_ITEMS_PER_BATCH`, partial follow-up rou
 <details>
 <summary><b>Development / debug</b></summary>
 
-| Variable         | Default       | Description                                                            |
-| ---------------- | ------------- | ---------------------------------------------------------------------- |
-| `NODE_ENV`       | `development` | Runtime environment                                                    |
-| `LOG_LEVEL`      | `info`        | Logging verbosity (`trace`\|`debug`\|`info`\|`warn`\|`error`\|`fatal`) |
-| `LOG_TO_CONSOLE` | `true`        | Enable console logging in addition to file logs                        |
+| Variable           | Default       | Description                                                            |
+| ------------------ | ------------- | ---------------------------------------------------------------------- |
+| `NODE_ENV`         | `development` | Runtime environment                                                    |
+| `LOG_LEVEL`        | `info`        | Logging verbosity (`trace`\|`debug`\|`info`\|`warn`\|`error`\|`fatal`) |
+| `LOG_TO_CONSOLE`   | `true`        | Enable console logging in addition to file logs                        |
+| `SMOKE_OUTPUT_DIR` | —           | Override `ci:smoke` output directory (same as `--out-dir`/`-o`)        |
 
 </details>
 
@@ -116,7 +117,7 @@ When [poll](Workflow#automated-upstream-polling) starts translation for more tha
 | `development` | 1 (manual `langs`)       | Defaults (`MAX_LLM_CONCURRENCY: 4`, `LLM_MAX_REQUESTS_PER_MINUTE: 0`)                                                      |
 | `production`  | 2+ from poll             | `MAX_LLM_CONCURRENCY: 2`, `LLM_MAX_REQUESTS_PER_MINUTE: 15` on OpenRouter free models; raise only after observing headroom |
 
-Workflow job and step timeouts: [Workflow: Parallel matrix locales](Workflow#parallel-matrix-locales--capacity). Staggering via manual `langs` is documented there.
+Workflow job timeouts: [Workflow: Parallel matrix locales](Workflow#parallel-matrix-locales--capacity). Staggering via manual `langs` is documented there.
 
 ## Troubleshooting
 

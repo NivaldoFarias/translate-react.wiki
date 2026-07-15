@@ -15,7 +15,11 @@ src/
 │   │   ├── translator/
 │   │   ├── github/types.ts
 │   │   └── …
-│   ├── locales/types.ts
+│   ├── locales/
+│   │   ├── <lang>/locale.ts
+│   │   ├── <lang>/repairs.ts   # optional locale mechanical repairs
+│   │   ├── repairs.registry.ts
+│   │   └── types.ts
 │   └── utils/common.util.ts
 ├── ci/                     # GitHub Actions helpers
 │   ├── actions/            # poll-upstream, resolve-matrix
@@ -41,13 +45,13 @@ src/
 
 `tests/` mirrors `src/` where practical. CI specs: `tests/ci/schemas/`, `tests/ci/services/upstream/`. Fixtures: `tests/fixtures/md/`.
 
-| Task       | Command              |
-| ---------- | -------------------- |
-| Run        | `bun run start`      |
-| Dev        | `bun run dev`        |
-| Test       | `bun run test`       |
-| Type check | `bun run type-check` |
-| Lint       | `bun run lint`       |
+| Task       | Command                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------- |
+| Run        | `bun run start`                                                                             |
+| Dev        | `bun run dev`                                                                               |
+| Test       | `bun run test`                                                                              |
+| Type check | `bun run type-check`                                                                        |
+| Lint       | `bun run lint` (ESLint + `eslint-plugin-yml` on `.github` YAML + `actionlint` on workflows) |
 
 ## System overview
 
@@ -182,7 +186,7 @@ Public methods delegate to the appropriate internal class. `github.content.ts` i
 - [`pipeline/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/pipeline) — single-pass translate → assemble → validate (`TranslationPipelineManager`)
 - [`llm/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/llm) — prompts, [`TranslationLlmClient`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/llm/translation-llm.client.ts) (OpenAI + retries)
 - [`validation/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/validation) — post-translation guards
-- [`postprocess/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/postprocess) — cleanup and chunk reassembly
+- [`postprocess/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/postprocess) — shared mechanical repairs (`applyMechanicalTranslationRepairs` in `translation-output-cleanup.ts`) and chunk reassembly
 - [`chunking/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/chunking) — token limits and markdown splitting
 - [`markdown/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/markdown) — frontmatter, fence cleanup, regexes
 - [`markdown/segments/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/markdown/segments) — AST extract, token-budgeted batch packing, offset reinsert
@@ -195,7 +199,8 @@ flowchart TD
     B -->|no| L[Legacy full-body path]
     B -->|yes| C[segmentBatch LLM calls]
     C --> D[Offset reinsert]
-    D --> E[Post-translation guards]
+    D --> D1[Mechanical repairs]
+    D1 --> E[Post-translation guards]
     C -->|failure after recovery| L
     L --> F{MASK_VERBATIM on legacy file?}
     F --> G{Over CHUNKS budget?}
@@ -214,6 +219,8 @@ flowchart TD
 
 **Content chunking (legacy path):** When the legacy body exceeds the safe token budget in [`ChunksManager`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunks.manager.ts), LangChain `MarkdownTextSplitter` splits the body; chunks translate in parallel and reassemble (`CHUNKS` in [`chunking.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunking.constants.ts)).
 
+**Post-assembly mechanical repairs:** After segment or legacy reinsert, `applyMechanicalTranslationRepairs()` runs shared cleanup (directive echo artifacts, link-label spacing, MDX spacing, heading markers, inline-code spacing), optional locale hooks from [`repairs.registry.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/repairs.registry.ts), MDN docs URL locale rewrites (`ru`, `pt-BR`), and trailing-newline alignment. Guards run on the repaired output.
+
 **Post-translation validation:** Guards in `validation/guards/` run once after assembly. `partitionPostTranslationValidationIssues` splits outcomes:
 
 | Class    | Guard ids                                                                                                                  | Effect                                                                                 |
@@ -221,9 +228,20 @@ flowchart TD
 | Blocking | `contentRatio`, `nonEmptyContent`                                                                                          | `ApplicationError`; no PR for that file                                                |
 | Advisory | `headingsPreserved`, `markdownLinksPreserved`, `frontmatterPreserved`, `fenceFunctionIdentifiers`, `fenceJsxStaticText`, … | PR ships with `reviewerNotices` → grouped `<details>` and per-violation `diff` in body |
 
+`markdownLinksPreserved` and `extraMarkdownLinks` compare MDN docs URLs via `canonicalizeMarkdownLinkUrlForComparison()` so mechanical `en-US`→target rewrites do not false-positive advisory notices.
+
 There are no guard-driven LLM retries. Pull request review feedback is **not** fed back into the translator; maintainers fix open PRs on the branch manually ([For React Docs Maintainers](For-React-Docs-Maintainers)).
 
 **Translation guidelines**: Loaded from upstream `GLOSSARY.md`, passed to the LLM as system instruction.
+
+### Locale modules
+
+Each production locale lives under `src/app/locales/<lang>/`:
+
+- `locale.ts` — prompt rules, PR body templates, progress-comment copy
+- `repairs.ts` (optional) — production-validated mechanical fixes registered in `repairs.registry.ts`
+
+Export the locale definition from [`index.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/index.ts) and register it in [`localeRegistry`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/locale/locale.service.ts). Parity with [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json) is enforced by `tests/ci/locale-registry-parity.spec.ts`.
 
 ### Language Detector Service
 

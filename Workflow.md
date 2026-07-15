@@ -9,6 +9,7 @@
   - [Adding a locale](#adding-a-locale)
 - [Operating translate-react (forks)](#operating-translate-react-forks)
 - [Local LLM exercise (integration tests)](#local-llm-exercise-integration-tests)
+- [CI workflow smoke gate](#ci-workflow-smoke-gate)
 - [Manual workflow smoke (`smoke.yml`)](#manual-workflow-smoke-smokeyml)
 - [Releases and semantic versioning](#releases-and-semantic-versioning)
 - [Stable 1.x expectations](#stable-1x-expectations)
@@ -111,11 +112,11 @@ If a translation run fails, the variable is left unchanged so the next poll stil
 
 ### Triggers
 
-| Trigger                             | Workflow       | Behaviour                                                                                                                                                                                                                                       |
-| ----------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cron `0 */6 * * *`                  | `poll.yml`     | Poll all locales; call translation only for changed upstreams                                                                                                                                                                                   |
-| Manual **Poll upstream React docs** | `poll.yml`     | Same poll; enable **dry run** to log changes without starting translation                                                                                                                                                                       |
-| Manual **Run Translation Workflow** | `workflow.yml` | Skip poll; run `ci:resolve-matrix` for `langs` input (empty = all configured). Optional `file_path` limits the run to one repository path and refreshes that file in place (see [Targeted file re-translation](#targeted-file-re-translation)). |
+| Trigger                             | Workflow       | Behaviour                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cron `0 */6 * * *`                  | `poll.yml`     | Poll all locales; call translation only for changed upstreams                                                                                                                                                                                                                                                                      |
+| Manual **Poll upstream React docs** | `poll.yml`     | Same poll; enable **dry run** to log changes without starting translation                                                                                                                                                                                                                                                          |
+| Manual **Run Translation Workflow** | `workflow.yml` | Skip poll; run `ci:resolve-matrix` for `langs` input (empty = all configured). Optional `file_path` limits the run to one repository path and refreshes that file in place (see [Targeted file re-translation](#targeted-file-re-translation)). Optional `llm_model` overrides the environment `LLM_MODEL` for that dispatch only. |
 
 ### Targeted file re-translation
 
@@ -136,7 +137,7 @@ bun run start -- \
   --translation-guidelines-file TRANSLATION.md
 ```
 
-Repeat `--file` or pass comma-separated paths in one value. Setting any `--file` value writes `TRANSLATION_FILE_PATHS` before env validation. See [Configuration: Translation settings](Configuration#translation-settings).
+Repeat `--file` or pass comma-separated paths in one value. Setting any `--file` value writes `TRANSLATION_FILE_PATHS` before env validation. Add `--model` to override `LLM_MODEL` for that local run. See [Configuration: Translation settings](Configuration#translation-settings).
 
 Maintainer review workflow: [For React Docs Maintainers: Applying review feedback](For-React-Docs-Maintainers#applying-review-feedback).
 
@@ -166,7 +167,7 @@ parallel_locale_jobs × MAX_LLM_CONCURRENCY
 
 Example: two locales and `MAX_LLM_CONCURRENCY: 4` → up to eight concurrent LLM requests across runners. Defaults suit a single locale; see [Configuration: Parallel matrix locales](Configuration#parallel-matrix-locales--capacity) for knobs and suggested environment values.
 
-**Workflow timeouts** ([`workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml)): job `timeout-minutes: 130`, translation step `120`. A slow locale does not extend the limit for siblings; each matrix job has its own clock.
+**Workflow timeouts:** Translation jobs in [`workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml) no longer set `timeout-minutes` (GitHub Actions default applies, ~6 hours per job). A slow locale does not extend the limit for siblings; each matrix job has its own clock. [`poll.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/poll.yml) and [`release.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/release.yml) still cap at 15 minutes. CI smoke jobs cap at 120 minutes (see [CI workflow smoke gate](#ci-workflow-smoke-gate)).
 
 **When to stagger instead of fan-out:**
 
@@ -181,7 +182,7 @@ Checklist for enabling a new locale in this repository and on your fork (no code
 
 - [ ] **Upstream and fork:** Fork [`reactjs/<lang>.react.dev`](https://github.com/reactjs) (not `en.react.dev`). Install the [translate-react bot](https://github.com/apps/translate-react-bot) on the fork with write access.
 - [ ] **Registry:** Add one object to [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json) (`lang`, `upstream_owner`, `upstream_name`, `fork_name`, optional `translation_guidelines_file`). Poll compares each locale’s **own** upstream default branch SHA to `UPSTREAM_SHA_<LANG>` (hyphens → underscores). Leave the variable unset until the first successful run; unset is treated as “changed” on the next poll. See [Stored SHAs](#stored-shas).
-- [ ] **Locale module:** Add `src/app/locales/<lang>.locale.ts` (copy an existing locale as a template) and export it from [`src/app/locales/index.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/index.ts).
+- [ ] **Locale module:** Add `src/app/locales/<lang>/locale.ts` (copy an existing locale as a template) and export it from [`src/app/locales/index.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/index.ts). When production validates locale-specific mechanical glitches, add `<lang>/repairs.ts` and register the hook in [`repairs.registry.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/repairs.registry.ts).
 - [ ] **LocaleService:** Register the definition in [`localeRegistry`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/locale/locale.service.ts) keyed by the locale id.
 - [ ] **Parity test:** Run `bun test tests/ci/locale-registry-parity.spec.ts` (or full `bun test`). It enforces `.github/locales.json` ↔ `LocaleService` parity.
 - [ ] **Fork Actions:** Configure secrets and variables on the repo that runs workflows ([Operating translate-react (forks)](#operating-translate-react-forks)). No edit to the workflow matrix YAML is required; poll and `ci:resolve-matrix` read the registry.
@@ -214,6 +215,17 @@ Rate and cost knobs: [Configuration](Configuration) and [Workflow: Parallel matr
 
 For a real LLM pass with mocked GitHub, use [`tests/integration/workflow.integration.spec.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/integration/workflow.integration.spec.ts) and helpers in [`create-integration-runner.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/integration/create-integration-runner.ts) (markdown under [`tests/fixtures/md/`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/fixtures/md/)). Configure `LLM_API_KEY` and related vars in `.env` the same way as production runs. Integration tests exercise the default segment-batch path; the large react-labs fixture covers multi-batch segment translation.
 
+## CI workflow smoke gate
+
+When a pull request changes `src/app/services/translator/`, `src/app/services/runner/`, or `src/app/locales/`, [`ci.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/ci.yml) runs real-LLM workflow smoke via the shared [`run-workflow-smoke`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/actions/run-workflow-smoke/action.yml) composite action:
+
+| Job                   | Locale  | Blocks merge | When it runs                                     |
+| --------------------- | ------- | ------------ | ------------------------------------------------ |
+| `smoke`               | `pt-br` | yes          | `pull_request` only (not push to `main`/`dev`)   |
+| `smoke-extra-locales` | others  | no           | Same gate; `continue-on-error: true` matrix jobs |
+
+Both smoke jobs cap at 120 minutes and upload `artifacts/smoke/` on **failure** only. Run locally before pushing: `bun run ci:smoke -- --profile quick --lang <locale>`.
+
 ## Manual workflow smoke (`smoke.yml`)
 
 [`ci:smoke`](https://github.com/NivaldoFarias/translate-react/blob/main/package.json) is the tracked real-LLM harness with mocked GitHub. Locally:
@@ -221,21 +233,31 @@ For a real LLM pass with mocked GitHub, use [`tests/integration/workflow.integra
 ```bash
 bun run ci:smoke -- --profile quick
 bun run ci:smoke -- --profile quick --lang ru
-LLM_MODEL=openai/gpt-oss-20b:free bun run ci:smoke -- --profile workflow
+bun run ci:smoke -- --files use-client.md --lang ru --model openai/gpt-oss-20b:free
+bun run ci:smoke -- --profile quick --out-dir /tmp/smoke-run
 ```
 
-Outputs land in gitignored `.out/` (per-fixture `translated.md` and `pull-request.md`). See [CONTRIBUTING: Workflow smoke](https://github.com/NivaldoFarias/translate-react/blob/main/CONTRIBUTING.md#workflow-smoke).
+`--files` overrides the profile fixture list. `--model` overrides `LLM_MODEL` for that run (same flag works on `bun run start`). `--out-dir`/`-o` or `SMOKE_OUTPUT_DIR` override the output directory.
+
+Outputs land in gitignored `artifacts/smoke/` (per-fixture `translated.md` and `pull-request.md`; `translation-progress-issue-comment.md` at the root when progress is posted). See [CONTRIBUTING: Workflow smoke](https://github.com/NivaldoFarias/translate-react/blob/main/CONTRIBUTING.md#workflow-smoke).
 
 Manual **[Smoke Workflow](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/smoke.yml)** (`workflow_dispatch`) runs the same harness in Actions. Inputs:
 
-| Input         | Default         | Role                                                                                          |
-| ------------- | --------------- | --------------------------------------------------------------------------------------------- |
-| `profile`     | `quick`         | Fixture set: `quick`, `workflow`, or `full`                                                   |
-| `environment` | `development`   | GitHub Environment for LLM secrets and variables (`development` or `production`)              |
-| `lang`        | `pt-br`         | Target locale (`TARGET_LANGUAGE`); must be registered in [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json) |
-| `llm_model`   | _(empty)_       | When set, replaces the environment `LLM_MODEL` for that run only                              |
+| Input         | Default       | Role                                                                                                                                                               |
+| ------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `profile`     | `quick`       | Fixture set: `quick`, `workflow`, or `full` (ignored when `files` is set)                                                                                          |
+| `environment` | `development` | GitHub Environment for LLM secrets and variables (`development` or `production`)                                                                                   |
+| `lang`        | `pt-br`       | Target locale (`TARGET_LANGUAGE`); must be registered in [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json) |
+| `files`       | _(empty)_     | Comma-separated fixture basenames under `tests/fixtures/md/`; overrides `profile` when set                                                                         |
+| `llm_model`   | _(empty)_     | When set, replaces the environment `LLM_MODEL` for that run only                                                                                                   |
 
-The job packs `.out/` to `artifacts/smoke/<lang>-<profile>-<run_id>.tar.gz` and uploads artifact `smoke-<lang>-<profile>-<run_id>`. PR CI uses the same composite action ([`run-workflow-smoke`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/actions/run-workflow-smoke/action.yml)) for the required `pt-br` gate and optional extra locales; those jobs always use the environment `LLM_MODEL` (no dispatch override).
+The job uploads `artifacts/smoke/` as a standard zip artifact named `smoke-<lang>-<files-or-profile>-<run_id>`. Download with:
+
+```bash
+gh run download <run_id> --dir artifacts/smoke/<run_id>
+```
+
+PR CI uses the same composite action for the required `pt-br` gate and optional extra locales; those jobs always use the environment `LLM_MODEL` (no dispatch override).
 
 ## Releases and semantic versioning
 
@@ -368,7 +390,8 @@ flowchart TD
     B -->|yes| C[Pack segments into token-budgeted batches]
     C --> D[Structured segmentBatch LLM calls]
     D --> E[Offset reinsert from source slices]
-    E --> F[Post-translation guards]
+    E --> E1[Mechanical post-assembly repairs]
+    E1 --> F[Post-translation guards]
     D -->|batch failure after split / per-segment retries| L
     L --> G{Optional MASK_VERBATIM on legacy work file}
     G --> H{Over CHUNKS token budget?}
@@ -394,7 +417,7 @@ flowchart TD
 
 **Logs (`LOG_LEVEL=debug`):** `Segment translation metrics` (segment count, translatable char ratio), `LLM segment batch call successful` (batch size, token usage, `partialFollowUpRounds`), and fallback lines `Segment extraction unsafe` or `Segment batch translation failed; falling back to full-body translation`.
 
-**Post-translation guards** run on the assembled file regardless of path. Blocking guards (`contentRatio`, `nonEmptyContent`) still prevent opening a PR; advisory guards ship as `reviewerNotices` in the PR body. See [Codebase: Post-translation validation](Codebase#translator-service).
+**Post-translation guards** run on the assembled file after mechanical repairs regardless of path. Blocking guards (`contentRatio`, `nonEmptyContent`) still prevent opening a PR; advisory guards ship as `reviewerNotices` in the PR body. See [Codebase: Post-translation validation](Codebase#translator-service).
 
 #### Branch-tip SHA before commit
 
@@ -458,7 +481,7 @@ Commenting is **skipped** when any of the following is true:
 
 Otherwise `issues.createComment` runs on the upstream repo. The comment body includes:
 
-- A prefix with the workflow run URL and `` `translate-react@<version>` `` when `GITHUB_*` Actions context is present (locale-specific wording from [`pt-br.locale.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/pt-br.locale.ts) and sibling locale modules)
+- A prefix with the workflow run URL and `` `translate-react@<version>` `` when `GITHUB_*` Actions context is present (locale-specific wording from [`pt-br/locale.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/pt-br/locale.ts) and sibling locale modules)
 - **`### PRs criados`** (or locale equivalent) for `pullRequestProgress === created`
 - **`### PRs atualizados`** for `pullRequestProgress === reused` (existing PR received a new commit)
 

@@ -55,6 +55,14 @@ Open an issue on [translate-react](https://github.com/NivaldoFarias/translate-re
 
 No. The project is `0.x` until `reactjs` org maintainers can install the bot on a locale repo with minimal setup. See [Workflow: Stable 1.x expectations](Workflow#stable-1x-expectations).
 
+## Where are smoke run outputs?
+
+Gitignored `artifacts/smoke/` locally; failed CI smoke jobs and manual [`smoke.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/smoke.yml) runs upload the same tree as a zip artifact. See [Workflow: Manual workflow smoke](Workflow#manual-workflow-smoke-smokeyml) and [CONTRIBUTING: Workflow smoke](https://github.com/NivaldoFarias/translate-react/blob/main/CONTRIBUTING.md#workflow-smoke).
+
+## When does CI run real-LLM smoke?
+
+On pull requests only, when the diff touches `src/app/services/translator/`, `src/app/services/runner/`, or `src/app/locales/`. Required `pt-br` job blocks merge; other configured locales run as optional matrix jobs. See [Workflow: CI workflow smoke gate](Workflow#ci-workflow-smoke-gate).
+
 ## Where did `docs/` go?
 
 Content moved to this wiki (drafts in `.cursor/wiki/` until published). `CHANGELOG.md`, `SECURITY.md`, and `CODE_OF_CONDUCT.md` stay in the repo.

@@ -30,7 +30,7 @@ If an open PR on the same path cannot merge with its base (`out_of_sync`), disco
 - Glossary / locale guidelines followed (upstream `GLOSSARY.md` is passed to the model)
 - Frontmatter: `title` unchanged; `description` translated; YAML values on a **single line**
 - Fenced code: function, class, and hook identifiers unchanged; static JSX demo text inside fences unchanged (enforced by the `fenceJsxStaticText` guard on pt-br and similar locale rules elsewhere)
-- Links and paths: no unrelated file edits; one file per PR when possible
+- Links and paths: no unrelated file edits; one file per PR when possible; MDN docs links should use the target locale slug (mechanical rewrite runs before guards)
 - Human-review opening paragraph in the PR body: treat as a **draft** that needs manual validation, not optional flavor text
 - Advisory validation `<details>` (when present): mechanical checks failed but the PR still opened; fix listed items before merge
 
