@@ -31,7 +31,7 @@ Set in `.env` or in the GitHub Actions environment:
 | `REPO_UPSTREAM_NAME`  | `pt-br.react.dev` | Upstream repository name                                                           |
 | `GH_REQUEST_TIMEOUT`  | `30000`           | GitHub API timeout (milliseconds)                                                  |
 | `GH_PAT_TOKEN`        | —                 | Fallback PAT for 403 errors[^gh-pat-token]                                         |
-| `BUN_VERSION`         | `1.3.14` in CI    | Bun runtime for GitHub Actions (repository variable; workflows default when unset) |
+| `BUN_VERSION`         | `1.3.14` in CI    | Bun runtime for GitHub Actions (repository variable; `setup-bun-deps` defaults when unset or blank) |
 
 </details>
 
@@ -126,6 +126,7 @@ Workflow job timeouts: [Workflow: Parallel matrix locales](Workflow#parallel-mat
 | Error                                                   | Solution                                                                                                                                               |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GH_TOKEN: String must contain at least 1 character(s)` | Set `GH_TOKEN` and `LLM_API_KEY` in `.env`                                                                                                             |
+| Blank GitHub Environment variable (`vars.*` or `KEY=`)  | Treated as unset for `TARGET_LANGUAGE`, `HEADER_APP_*`, `LLM_MODEL`, and `REPO_*`; schema defaults apply. Set a real value or remove the variable.   |
 | GitHub API error (`404` / `403` / `429`)                | Verify repository and token scope; tool auto-retries on rate limit                                                                                     |
 | LLM API error (quota / rate limit)                      | Check API credits; lower `MAX_LLM_CONCURRENCY` or set `LLM_MAX_REQUESTS_PER_MINUTE`; see [Parallel matrix locales](#parallel-matrix-locales--capacity) |
 | Many locales in one poll run                            | Same as above; or run `workflow_dispatch` with one `langs` value at a time                                                                             |

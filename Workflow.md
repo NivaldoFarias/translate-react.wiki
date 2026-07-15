@@ -8,7 +8,7 @@
   - [Parallel matrix locales — capacity](#parallel-matrix-locales--capacity)
   - [Adding a locale](#adding-a-locale)
 - [Operating translate-react (forks)](#operating-translate-react-forks)
-- [Local LLM exercise (integration tests)](#local-llm-exercise-integration-tests)
+- [Workflow smoke (`ci:smoke`)](#workflow-smoke-cismoke)
 - [CI workflow smoke gate](#ci-workflow-smoke-gate)
 - [Manual workflow smoke (`smoke.yml`)](#manual-workflow-smoke-smokeyml)
 - [Releases and semantic versioning](#releases-and-semantic-versioning)
@@ -185,6 +185,7 @@ Checklist for enabling a new locale in this repository and on your fork (no code
 - [ ] **Locale module:** Add `src/app/locales/<lang>/locale.ts` (copy an existing locale as a template) and export it from [`src/app/locales/index.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/index.ts). When production validates locale-specific mechanical glitches, add `<lang>/repairs.ts` and register the hook in [`repairs.registry.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/repairs.registry.ts).
 - [ ] **LocaleService:** Register the definition in [`localeRegistry`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/locale/locale.service.ts) keyed by the locale id.
 - [ ] **Parity test:** Run `bun test tests/ci/locale-registry-parity.spec.ts` (or full `bun test`). It enforces `.github/locales.json` ↔ `LocaleService` parity.
+- [ ] **Smoke dispatch UI:** Add the locale to the `lang` choice list in [`.github/workflows/smoke.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/smoke.yml) (GitHub `choice` options are static; keep them in sync with `.github/locales.json`).
 - [ ] **Fork Actions:** Configure secrets and variables on the repo that runs workflows ([Operating translate-react (forks)](#operating-translate-react-forks)). No edit to the workflow matrix YAML is required; poll and `ci:resolve-matrix` read the registry.
 - [ ] **Upstream issue (optional but recommended):** Ensure an open **Translation Progress** issue exists on the locale upstream repo (title contains `Translation Progress`). The runner posts compiled results there when PRs are opened ([Stage 6](#stage-6-progress-reporting)).
 - [ ] **Dry run:** `workflow_dispatch` → **Run Translation Workflow**, `environment: development`, `langs: <code>`. Or locally: `bun run ci:resolve-matrix --langs <code>` with `GH_TOKEN` and `GITHUB_OUTPUT` set (see below).
@@ -211,9 +212,17 @@ No hosted backend: you set `LLM_API_KEY` (OpenAI-compatible API) and pay or quot
 
 Rate and cost knobs: [Configuration](Configuration) and [Workflow: Parallel matrix locales](Workflow#parallel-matrix-locales--capacity) (multi-locale Actions runs).
 
-## Local LLM exercise (integration tests)
+## Workflow smoke (`ci:smoke`)
 
-For a real LLM pass with mocked GitHub, use [`tests/integration/workflow.integration.spec.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/integration/workflow.integration.spec.ts) and helpers in [`create-integration-runner.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/integration/create-integration-runner.ts) (markdown under [`tests/fixtures/md/`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/fixtures/md/)). Configure `LLM_API_KEY` and related vars in `.env` the same way as production runs. Integration tests exercise the default segment-batch path; the large react-labs fixture covers multi-batch segment translation.
+For a real LLM pass with mocked GitHub, use [`ci:smoke`](https://github.com/NivaldoFarias/translate-react/blob/main/package.json) (fixtures under [`tests/fixtures/md/`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/fixtures/md/)). Configure `LLM_API_KEY` and related vars in `.env` the same way as production runs.
+
+```bash
+bun run ci:smoke -- --profile quick
+bun run ci:smoke -- --profile quick --lang ru
+bun run ci:smoke -- --files use-client.md --lang ru --model openai/gpt-oss-20b:free
+```
+
+[`tests/integration/workflow.integration.spec.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/integration/workflow.integration.spec.ts) mocks both GitHub and the LLM in CI; use it for fast regression tests without API calls.
 
 ## CI workflow smoke gate
 
@@ -224,7 +233,7 @@ When a pull request changes `src/app/services/translator/`, `src/app/services/ru
 | `smoke`               | `pt-br` | yes          | `pull_request` only (not push to `main`/`dev`)   |
 | `smoke-extra-locales` | others  | no           | Same gate; `continue-on-error: true` matrix jobs |
 
-Both smoke jobs cap at 120 minutes and upload `artifacts/smoke/` on **failure** only. Run locally before pushing: `bun run ci:smoke -- --profile quick --lang <locale>`.
+Both smoke jobs cap at 120 minutes and upload `artifacts/smoke/` on every run. Download with `gh run download <run_id> --dir artifacts/smoke/<run_id>`. Run locally before pushing: `bun run ci:smoke -- --profile quick --lang <locale>`.
 
 ## Manual workflow smoke (`smoke.yml`)
 
