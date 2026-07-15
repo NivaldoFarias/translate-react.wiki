@@ -1,5 +1,3 @@
-<div align="center"><b>Drafts translation PRs for <code>react.dev</code> locale contributors</b></div>
-
 When react.dev changes in English, [translate-react](https://github.com/NivaldoFarias/translate-react) polls upstream, translates changed pages with an LLM (prose segments only; fences and MDX frozen by default), and opens **draft** PRs on locale forks via the [translate-react bot](https://github.com/apps/translate-react-bot). Setup and badges: [repository README: How it works](https://github.com/NivaldoFarias/translate-react#how-it-works).
 
 ## Start here
@@ -20,11 +18,6 @@ When react.dev changes in English, [translate-react](https://github.com/NivaldoF
 | [Workflow](Workflow)                                     | Run order, CI, forks, polling     |
 | [Codebase](Codebase)                                     | `src/` layout and services        |
 | [FAQ](FAQ)                                               | Short answers                     |
-
-## Repository links
-
-- [CHANGELOG](https://github.com/NivaldoFarias/translate-react/blob/main/CHANGELOG.md) · [SECURITY](https://github.com/NivaldoFarias/translate-react/blob/main/SECURITY.md) · [CONTRIBUTING](https://github.com/NivaldoFarias/translate-react/blob/main/CONTRIBUTING.md) · [CODE_OF_CONDUCT](https://github.com/NivaldoFarias/translate-react/blob/main/CODE_OF_CONDUCT.md)
-- [Sponsor](https://github.com/sponsors/NivaldoFarias) · [Issues](https://github.com/NivaldoFarias/translate-react/issues)
 
 ## Links
 
