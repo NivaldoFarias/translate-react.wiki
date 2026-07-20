@@ -16,10 +16,27 @@ src/
 │   │   ├── github/types.ts
 │   │   └── …
 │   ├── locales/
-│   │   ├── <lang>/locale.ts
-│   │   ├── <lang>/repairs.ts   # optional locale mechanical repairs
-│   │   ├── repairs.registry.ts
-│   │   └── types.ts
+│   │   ├── index.ts
+│   │   ├── types.ts
+│   │   ├── registry.ts
+│   │   ├── locale.service.ts
+│   │   ├── module-layout.constants.ts
+│   │   ├── rules.util.ts
+│   │   ├── guard-labels.util.ts
+│   │   ├── pr-body.builder.ts
+│   │   ├── repairs/
+│   │   │   ├── index.ts
+│   │   │   ├── types.ts
+│   │   │   ├── repairs.factory.ts
+│   │   │   ├── repairs.util.ts
+│   │   │   └── registry.ts
+│   │   └── <lang>/
+│   │       ├── locale.ts
+│   │       ├── rules.ts
+│   │       └── repairs/
+│   │           ├── index.ts
+│   │           ├── constants.ts
+│   │           └── definition.ts
 │   └── utils/common.util.ts
 ├── ci/                     # GitHub Actions helpers
 │   ├── actions/            # poll-upstream, resolve-matrix
@@ -219,7 +236,7 @@ flowchart TD
 
 **Content chunking (legacy path):** When the legacy body exceeds the safe token budget in [`ChunksManager`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunks.manager.ts), LangChain `MarkdownTextSplitter` splits the body; chunks translate in parallel and reassemble (`CHUNKS` in [`chunking.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunking.constants.ts)).
 
-**Post-assembly mechanical repairs:** After segment or legacy reinsert, `applyMechanicalTranslationRepairs()` runs shared cleanup (directive echo artifacts, link-label spacing, MDX spacing, heading markers, inline-code spacing), optional locale hooks from [`repairs.registry.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/repairs.registry.ts), MDN docs URL locale rewrites (`ru`, `pt-BR`), and trailing-newline alignment. Guards run on the repaired output.
+**Post-assembly mechanical repairs:** After segment or legacy reinsert, `applyMechanicalTranslationRepairs()` runs shared cleanup (directive echo artifacts, link-label spacing, MDX spacing, heading markers, inline-code spacing), optional locale hooks from [`repairs/registry.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/repairs/registry.ts), MDN docs URL locale rewrites (`ru`, `pt-BR`), and trailing-newline alignment. Guards run on the repaired output.
 
 **Post-translation validation:** Guards in `validation/guards/` run once after assembly. `partitionPostTranslationValidationIssues` splits outcomes:
 
@@ -236,12 +253,46 @@ There are no guard-driven LLM retries. Pull request review feedback is **not** f
 
 ### Locale modules
 
-Each production locale lives under `src/app/locales/<lang>/`:
+Locale copy, prompt rules, and production-validated mechanical repairs live under `src/app/locales/`. Shared infrastructure sits at the module root; each production locale has its own `<lang>/` folder.
 
-- `locale.ts` — prompt rules, PR body templates, progress-comment copy
-- `repairs.ts` (optional) — production-validated mechanical fixes registered in `repairs.registry.ts`
+```plaintext
+src/app/locales/
+├── registry.ts              # LOCALE_DEFINITIONS + resolve helpers
+├── locale.service.ts        # thin resolver over registry.ts
+├── module-layout.constants.ts
+├── rules.util.ts
+├── guard-labels.util.ts
+├── pr-body.builder.ts
+├── repairs/                 # shared mechanical-repair factory + registry
+└── <lang>/
+    ├── locale.ts            # wiring only (imports ./rules)
+    ├── rules.ts             # LLM prompt rules
+    └── repairs/
+        ├── index.ts         # apply hook + barrel exports
+        ├── constants.ts     # phrase/regex tables
+        └── definition.ts    # declarative pass graph
+```
 
-Export the locale definition from [`index.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/index.ts) and register it in [`localeRegistry`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/locale/locale.service.ts). Parity with [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json) is enforced by `tests/ci/locale-registry-parity.spec.ts`.
+**Per-locale files**
+
+| File                    | Role                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------ |
+| `locale.ts`             | Progress-comment copy, PR title/body wiring, imports rules from `./rules` only |
+| `rules.ts`              | Locale-specific and segment-specific LLM prompt rules                          |
+| `repairs/constants.ts`  | Phrase and regex tables for mechanical repairs                                 |
+| `repairs/definition.ts` | Declarative repair pass graph built with `repairs/repairs.factory.ts`          |
+| `repairs/index.ts`      | `apply<Lang>LocaleMechanicalRepairs()` and re-exports                          |
+
+Locales with many per-pass test helpers (for example `ru`) may add `repairs/helpers.ts` and re-export from `repairs/index.ts`.
+
+**Registration (onboarding a new locale)**
+
+1. Add the `<lang>/` module files above (copy an existing locale as a template).
+2. Register the locale definition in [`registry.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/registry.ts).
+3. When production validates mechanical glitches, register the repair hook in [`repairs/registry.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/repairs/registry.ts).
+4. Run `bun test tests/app/locales/locale-module-layout.spec.ts` and `bun test tests/ci/locale-registry-parity.spec.ts`.
+
+[`LocaleService`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/locale.service.ts) resolves definitions from `registry.ts` at runtime. [`src/app/services/locale/`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/locale/index.ts) re-exports it for existing imports. Parity with [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json) is enforced by `tests/ci/locale-registry-parity.spec.ts`. Required per-locale file paths are listed in `module-layout.constants.ts` and checked by `tests/app/locales/locale-module-layout.spec.ts`.
 
 ### Language Detector Service
 
