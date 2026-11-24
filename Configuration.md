@@ -1,10 +1,10 @@
-Environment variables are validated at runtime with Zod. Source of truth:
+Variables are validated at runtime with Zod. Source of truth:
 
 - [`src/app/schemas/env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/schemas/env.schema.ts)
 - Defaults: [`src/app/constants/environment.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/constants/environment.constants.ts)
 - Local template: [`.env.example`](https://github.com/NivaldoFarias/translate-react/blob/main/.env.example)
 
-**Production path:** fork GitHub Actions workflows use secrets and variables ([Workflow: Operating translate-react (forks)](Workflow#operating-translate-react-forks)). **Local development:** the CLI reads `.env` from the repo root (`bun run dev` / `bun start`). Poll and resolve scripts use [`src/ci/schemas/env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/schemas/env.schema.ts).
+**Fork Actions:** secrets and variables in [Workflow: Operating translate-react (forks)](Workflow#operating-translate-react-forks). **Local CLI:** reads `.env` from the repo root (`bun run dev` / `bun start`). Poll and matrix scripts use [`src/ci/schemas/env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/schemas/env.schema.ts).
 
 ## Required environment variables
 
@@ -31,7 +31,7 @@ Set in `.env` or in the GitHub Actions environment:
 | `REPO_UPSTREAM_NAME`  | `pt-br.react.dev` | Upstream repository name                                                           |
 | `GH_REQUEST_TIMEOUT`  | `30000`           | GitHub API timeout (milliseconds)                                                  |
 | `GH_PAT_TOKEN`        | —                 | Fallback PAT for 403 errors[^gh-pat-token]                                         |
-| `BUN_VERSION`         | `1.3.14` in CI    | Bun runtime for GitHub Actions (repository variable; `setup-bun-deps` defaults when unset or blank) |
+| `SCHEDULED_TRANSLATION_ENABLED` | unset | Repository variable read by `poll.yml` only. Polls start translation when it is exactly `true`. See [Workflow: Turning scheduled translation on](Workflow#turning-scheduled-translation-on). |
 
 </details>
 
@@ -40,13 +40,13 @@ Set in `.env` or in the GitHub Actions environment:
 
 | Variable             | Default                                    | Description                                                                                                   |
 | -------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `LLM_MODEL`          | `openai/gpt-oss-20b:free`                  | Model ID for translation. Override per run with `--model` on `bun run start` / `bun run ci:smoke`, manual **Run Translation Workflow** `llm_model`, or manual **Smoke Workflow** `llm_model` without changing environment variables. |
-| `LLM_API_BASE_URL`   | `https://openrouter.ai/api/v1`             | LLM API endpoint                                                                                              |
+| `LLM_MODEL`          | `openai/gpt-oss-20b:free`                  | Translation model. Override per run with `--model`, workflow `llm_model`, or smoke `llm_model`. |
+| `LLM_API_BASE_URL`   | `https://openrouter.ai/api/v1`             | LLM API endpoint. The provider must accept `max_completion_tokens`. |
 | `OPENAI_PROJECT_ID`  | —                                          | Optional: OpenAI project ID for tracking                                                                      |
-| `MAX_TOKENS`         | `8192`                                     | Maximum tokens per LLM response                                                                               |
+| `MAX_TOKENS`         | `8192`                                     | Maximum tokens per LLM response, sent as `max_completion_tokens` |
 | `HEADER_APP_URL`     | `package.json` field `homepage`            | App URL for OpenRouter `HTTP-Referer` tracking                                                                |
 | `HEADER_APP_TITLE`   | `package.json` fields `name` and `version` | App title for OpenRouter `X-Title`                                                                            |
-| `MAX_RETRY_ATTEMPTS` | `3`                                        | Maximum p-retry attempts per LLM chat completion on transient API errors (not post-translation guard retries) |
+| `MAX_RETRY_ATTEMPTS` | `3`                                        | p-retry attempts on transient LLM API errors (not guard retries) |
 
 </details>
 
@@ -56,14 +56,14 @@ Set in `.env` or in the GitHub Actions environment:
 | Variable                                | Default | Description                                                                                                                                                                                                                                           |
 | --------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TARGET_LANGUAGE`                       | `pt-br` | React locale for translated output; in Actions, `workflow.yml` sets this from `matrix.lang`                                                                                                                                                           |
-| `SOURCE_LANGUAGE`                       | `en`    | Source locale for detection labels; React English docs — default `en`, omit in CI                                                                                                                                                                     |
+| `SOURCE_LANGUAGE`                       | `en`    | Source locale for detection labels (default `en`; omit in CI) |
 | `BATCH_SIZE`                            | `1`     | Files to process in parallel                                                                                                                                                                                                                          |
 | `TRANSLATION_GUIDELINES_FILE`           | —       | Override guidelines filename (skips auto-discovery)                                                                                                                                                                                                   |
-| `TRANSLATION_FILE_PATHS`                | —       | Comma-separated repository paths for targeted re-translation; limits discovery to those paths and bypasses valid-PR skip. Set via `--file` / `-f` on the CLI or `file_path` on manual **Run Translation Workflow**. See [Workflow: Targeted file re-translation](Workflow#targeted-file-re-translation). |
-| `MASK_VERBATIM_LARGE_FENCES`            | `false` | Legacy full-body fallback only: when `true`, very large fences are sent as short HTML placeholders to the LLM and restored afterward (prose **inside** those fences is not translated while masked). The default segment path uses the unmasked body. |
-| `MASK_VERBATIM_LARGE_FENCES_MIN_TOKENS` | `120`   | Tiktoken-based threshold (same estimator as chunking) for treating a fence as verbatim when masking is enabled on the legacy path                                                                                                                     |
+| `TRANSLATION_FILE_PATHS`                | —       | Comma-separated paths for targeted re-translation (`--file` / `-f` or workflow `file_path`). See [Workflow: Targeted file re-translation](Workflow#targeted-file-re-translation). |
+| `MASK_VERBATIM_LARGE_FENCES`            | `false` | Legacy full-body fallback only: replace very large fences with placeholders before the LLM call. Segment path always uses the unmasked body. |
+| `MASK_VERBATIM_LARGE_FENCES_MIN_TOKENS` | `120`   | Tiktoken threshold for verbatim fence masking on the legacy path |
 | `LLM_MAX_REQUESTS_PER_MINUTE`           | `0`     | Max LLM requests per rolling minute (`0` disables); see schema JSDoc for OpenRouter free-tier use                                                                                                                                                     |
-| `MAX_LLM_CONCURRENCY`                   | `4`     | Concurrent LLM requests                                                                                                                                                                                                                               |
+| `MAX_LLM_CONCURRENCY`                   | `4`     | Concurrent LLM requests. Must be a positive integer; a value such as `2.5` fails validation. |
 
 Segment-batch limits (`SEGMENT_BATCH_MAX_ITEMS_PER_BATCH`, partial follow-up rounds) are constants in [`translator.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/translator.constants.ts), not env vars. There is no flag to disable segment-first translation.
 
@@ -105,7 +105,7 @@ When [poll](Workflow#automated-upstream-polling) starts translation for more tha
 | Variable                      | Default   | Role in parallel runs                                                                                                                                                                                                                                                                                          |
 | ----------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MAX_LLM_CONCURRENCY`         | `4`       | Concurrent in-flight LLM calls **per matrix job**. Effective peak ≈ `locales_in_matrix × MAX_LLM_CONCURRENCY`.                                                                                                                                                                                                 |
-| `LLM_MAX_REQUESTS_PER_MINUTE` | `0` (off) | Rolling per-minute cap **per job**; set when OpenRouter or provider returns 429. Schema JSDoc in [`env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/schemas/env.schema.ts) notes free-tier models (~15–16 req/min): keep `MAX_LLM_CONCURRENCY` at `1` and enable this limit. |
+| `LLM_MAX_REQUESTS_PER_MINUTE` | `0` (off) | Per-job rolling per-minute cap. Set when the provider returns 429. Free-tier models: use `MAX_LLM_CONCURRENCY: 1` and enable this limit. |
 | `BATCH_SIZE`                  | `1`       | Files processed in parallel inside one job (usually leave at `1` for large pages).                                                                                                                                                                                                                             |
 | `MAX_RETRY_ATTEMPTS`          | `3`       | p-retry attempts per LLM chat completion on transient API errors only.                                                                                                                                                                                                                                         |
 | `GH_REQUEST_TIMEOUT`          | `30000`   | GitHub REST timeout (ms) per request.                                                                                                                                                                                                                                                                          |
@@ -126,9 +126,10 @@ Workflow job timeouts: [Workflow: Parallel matrix locales](Workflow#parallel-mat
 | Error                                                   | Solution                                                                                                                                               |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GH_TOKEN: String must contain at least 1 character(s)` | Set `GH_TOKEN` and `LLM_API_KEY` in `.env`                                                                                                             |
-| Blank GitHub Environment variable (`vars.*` or `KEY=`)  | Treated as unset for `TARGET_LANGUAGE`, `HEADER_APP_*`, `LLM_MODEL`, and `REPO_*`; schema defaults apply. Set a real value or remove the variable.   |
+| Blank GitHub Environment variable (`vars.*` or `KEY=`)  | Blank values count as unset; schema defaults apply. Set a real value or remove the variable. |
 | GitHub API error (`404` / `403` / `429`)                | Verify repository and token scope; tool auto-retries on rate limit                                                                                     |
 | LLM API error (quota / rate limit)                      | Check API credits; lower `MAX_LLM_CONCURRENCY` or set `LLM_MAX_REQUESTS_PER_MINUTE`; see [Parallel matrix locales](#parallel-matrix-locales--capacity) |
+| LLM credit or API key limit exhausted (`402`, or `403 Key limit exceeded`) | The run stops calling the LLM for that file instead of retrying. Add credits or raise the key limit, then run again. |
 | Many locales in one poll run                            | Same as above; or run `workflow_dispatch` with one `langs` value at a time                                                                             |
 | Refresh one file with an open PR                        | Manual **Run Translation Workflow** with `file_path`, or local `bun run start -- --file <path>` — see [Workflow: Targeted file re-translation](Workflow#targeted-file-re-translation) |
 
@@ -158,6 +159,6 @@ When `fork_owner` is omitted, poll and resolve-matrix stamp `fork_owner` on each
 
 ---
 
-[^gh-pat-token]: Optional fallback token for permission-related failures. When the primary `GH_TOKEN` receives a `403` (`Forbidden`) error, the client automatically retries with this PAT. Useful when GitHub App tokens have different permission scopes than PATs for certain operations.
+[^gh-pat-token]: Fallback PAT when the primary `GH_TOKEN` gets `403 Forbidden`. Retries automatically with this token when set.
 
-[^repo-upstream-test]: For dry runs, set to your GitHub username in `.env` or repository variable `REPO_UPSTREAM_OWNER` so PRs open against your fork; the translation workflow applies this to every matrix locale (see `.github/workflows/workflow.yml`).
+[^repo-upstream-test]: For dry runs, set your GitHub username in `.env` or `REPO_UPSTREAM_OWNER` so PRs open against your fork (applies to every matrix locale).

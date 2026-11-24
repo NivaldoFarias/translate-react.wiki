@@ -8,7 +8,7 @@ For people who review PRs on `reactjs/<lang>.react.dev` forks. Operators (fork A
 - Body: **draft** opening paragraph (manual validation before merge), optional stale-PR `> [!NOTE]`, `> [!TIP]` link to this page, optional advisory validation `<details>` when guards report issues
 - Operator metadata (model, tokens, content ratio, runner version) is logged at `debug` when the PR is built, not shown in the PR body
 
-Bot PRs are **drafts for locale contributors**, not merge-ready translations. Validate the content manually before merging. If you find issues, fix them on the `translate/…` branch (push commits or open a PR targeting that branch on the fork) or use **Request changes** / issue comments on the bot PR.
+Bot PRs are **drafts**. Review the translation manually before you merge. If you find issues, fix them on the `translate/…` branch (push commits or open a PR targeting that branch on the fork) or use **Request changes** / issue comments on the bot PR.
 
 ## When a PR is treated as finished
 
@@ -23,23 +23,30 @@ See [Workflow: Stage 4](Workflow#stage-4-file-filtering) and [Stage 5](Workflow#
 
 ## Conflicted or stale PRs
 
-If an open PR on the same path cannot merge with its base (`out_of_sync`), discovery **keeps the file in the work queue** and does not close the PR during discovery. During translation, the branch is refreshed from the current upstream source and **the same PR is reused** (not closed or recreated); its body is updated with a `> [!NOTE]` about the refresh. An open PR with a qualifying `APPROVED` review is preserved the same way even for other invalid reasons. Only an unapproved PR invalid for a reason other than `out_of_sync` gets commented on and closed before a fresh branch and PR are created.
+If an open PR on the same path cannot merge with its base (`out_of_sync`):
+
+- Discovery keeps the file in the work queue and does not close the PR during discovery.
+- During translation, the branch refreshes from the current upstream source and **the same PR is reused** (not closed or recreated). Its body gets a `> [!NOTE]` about the refresh.
+- An open PR with a qualifying `APPROVED` review is preserved the same way for other invalid reasons.
+- Only an unapproved PR invalid for a reason other than `out_of_sync` gets commented on and closed before a fresh branch and PR are created.
 
 ## Review checklist
 
 - Glossary / locale guidelines followed (upstream `GLOSSARY.md` is passed to the model)
 - Frontmatter: `title` unchanged; `description` translated; YAML values on a **single line**
 - Fenced code: function, class, and hook identifiers unchanged; static JSX demo text inside fences unchanged (enforced by the `fenceJsxStaticText` guard on pt-br and similar locale rules elsewhere)
+- Console output: text inside `<ConsoleBlock>` and `<ConsoleLogLine>` stays in English, matching what the runtime prints
+- Code comments: translated in JavaScript and TypeScript fences; a few can stay in English
 - Links and paths: no unrelated file edits; one file per PR when possible; MDN docs links should use the target locale slug (mechanical rewrite runs before guards)
-- Human-review opening paragraph in the PR body: treat as a **draft** that needs manual validation, not optional flavor text
-- Advisory validation `<details>` (when present): mechanical checks failed but the PR still opened; fix listed items before merge
+- Human-review opening paragraph: treat as a **draft** that needs manual validation
+- Advisory `<details>` (when present): mechanical checks failed but the PR still opened; fix listed items before merge
 
 ## Applying review feedback
 
-The runner does **not** re-translate from pull request review text automatically. After **Request changes**, you can:
+The runner does **not** re-translate from pull request review text. After **Request changes**:
 
-1. **Edit on the branch** (usual path): fix the translation on the `translate/…` branch yourself, push, then re-request review.
-2. **Ask the fork operator** to run a [targeted file re-translation](Workflow#targeted-file-re-translation) for that path when a full LLM refresh with updated locale rules is preferable to hand-editing.
+1. **Edit on the branch** (usual): fix the file on `translate/…`, push, re-request review.
+2. **Ask the fork operator** for [targeted file re-translation](Workflow#targeted-file-re-translation) when a full LLM refresh is preferable to hand-editing.
 
 ### Practical workflow (manual edits)
 
@@ -70,12 +77,12 @@ If English source changes on `reactjs/<lang>.react.dev` while your PR is open, p
 
 ## Progress comments
 
-Run summaries are posted as **new comments** on the open **Translation Progress** issue on the **upstream locale repository** (`reactjs/<lang>.react.dev`), not on the translate-react runner repo.
+Run summaries are **new comments** on the open **Translation Progress** issue on the upstream locale repo (`reactjs/<lang>.react.dev`), not on the translate-react runner repo.
 
-When the workflow runs in GitHub Actions, the comment prefix links to the workflow run and `` `translate-react@<version>` `` (from `package.json` at run time). The body lists pull requests from **that run only**, in two sections when both apply:
+In GitHub Actions, the comment prefix links to the workflow run and `` `translate-react@<version>` `` (from `package.json`). The body lists PRs from **that run only**:
 
-- **Created** — a new PR was opened (`pullRequestProgress === created`)
-- **Updated** — an existing open PR received a new commit (`pullRequestProgress === reused`)
+- **Created** — new PR opened (`pullRequestProgress === created`)
+- **Updated** — existing PR received a new commit (`pullRequestProgress === reused`)
 
 See [Workflow: Stage 6: Progress Reporting](Workflow#stage-6-progress-reporting).
 

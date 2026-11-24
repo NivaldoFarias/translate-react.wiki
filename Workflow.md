@@ -3,6 +3,7 @@
 - [Overview](#overview)
   - [Actual `run()` order](#actual-run-order)
 - [Automated upstream polling](#automated-upstream-polling)
+  - [Turning scheduled translation on](#turning-scheduled-translation-on)
   - [Targeted file re-translation](#targeted-file-re-translation)
   - [Translation workflow concurrency](#translation-workflow-concurrency)
   - [Parallel matrix locales — capacity](#parallel-matrix-locales--capacity)
@@ -72,10 +73,10 @@ Order in [`RunnerService.run()`](https://github.com/NivaldoFarias/translate-reac
 2. `verifyPermissions()`: wraps `verifyTokenPermissions` on fork and upstream
 3. `syncFork()`: `forkExists()`, then `isForkSynced()` / `syncFork` if behind
 4. `fetchRepositoryTree()`: upstream tree (markdown + `src/` filter applied in GitHub layer) and translation guidelines
-5. `fetchFilesToTranslate()`: unless `state.filesToTranslate` is already populated (unusual outside tests), runs `FileDiscoveryManager.discoverFiles`; returns `false` when that pipeline yields no candidates, so the next step is skipped
-6. `processInBatches()`: when step 5 returned `true`, per-file branch, translate, commit, PR; omitted when there is nothing to translate (workflow still completes successfully)
-7. `updateIssueWithResults()`: `PRManager.updateIssue` → `GitHubService.commentCompiledResultsOnIssue` (see [Stage 6: Progress Reporting](#stage-6-progress-reporting))
-8. `printFinalStatistics()`: returns success/failure counts plus LLM token/cost rollup and advisory-guard totals (zeros when step 6 was skipped); `main` logs them and exits successfully when no exception was thrown
+5. `fetchFilesToTranslate()`: runs discovery unless `state.filesToTranslate` is pre-filled (tests). Returns `false` when no candidates; skips batch translation.
+6. `processInBatches()`: per-file branch, translate, commit, PR when step 5 returned `true`.
+7. `updateIssueWithResults()`: posts progress comment when applicable ([Stage 6](#stage-6-progress-reporting)).
+8. `printFinalStatistics()`: logs success/failure counts and LLM rollup; `main` exits `0` when no exception was thrown.
 
 ## Automated upstream polling
 
@@ -89,12 +90,16 @@ Translation runs only when an upstream React docs repository (`reactjs/<lang>.re
 | [`.github/workflows/poll.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/poll.yml)             | Scheduled poll (every 6 hours) and optional `workflow_dispatch` dry run        |
 | [`.github/workflows/workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml)     | Reusable translation workflow (`workflow_call`) and manual `workflow_dispatch` |
 | [`src/ci/actions/poll-upstream.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/actions/poll-upstream.ts)   | Compares upstream SHAs to repository variables; outputs a matrix               |
+| [`src/ci/actions/poll-gate.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/actions/poll-gate.ts) | Decides whether a poll starts translation, and writes the step summary |
+| [`src/ci/actions/select-matrix.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/actions/select-matrix.ts) | Picks the polled matrix or the manually resolved one; an invalid or empty supplied matrix fails the job |
 | [`src/ci/actions/resolve-matrix.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/actions/resolve-matrix.ts) | Builds a matrix for manual runs (optional `--langs` via `citty`)               |
 
 ```mermaid
 flowchart TD
   Cron[schedule / manual poll] --> PollJob[poll job]
-  PollJob -->|SHAs changed| Translate[workflow_call translation]
+  PollJob -->|SHAs changed| Gate{Enabled and not a dry run?}
+  Gate -->|yes| Translate[workflow_call translation]
+  Gate -->|no| Summary[step summary only]
   PollJob -->|no changes| Done[workflow ends]
   Translate --> Run[bun run start per matrix.lang]
   Run -->|success| Var[gh variable set UPSTREAM_SHA_*]
@@ -110,12 +115,24 @@ For each `lang` in the registry, the workflow stores the processed upstream tip 
 
 If a translation run fails, the variable is left unchanged so the next poll still sees a mismatch and can retry.
 
+### Turning scheduled translation on
+
+Scheduled translation is off by default. A poll starts translation only when all of these hold:
+
+- At least one upstream changed.
+- The `SCHEDULED_TRANSLATION_ENABLED` repository variable is exactly `true`.
+- The poll was not started with **dry run**.
+
+Otherwise the poll still detects changes and writes a step summary with the changed locales, their upstream SHAs and the reason. Manual **Run Translation Workflow** runs do not read the variable.
+
+Each poll also calls the workflow `enable` API, so GitHub does not disable the schedule after 60 days without repository activity.
+
 ### Triggers
 
 | Trigger                             | Workflow       | Behaviour                                                                                                                                                                                                                                                                                                                          |
 | ----------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cron `0 */6 * * *`                  | `poll.yml`     | Poll all locales; call translation only for changed upstreams                                                                                                                                                                                                                                                                      |
-| Manual **Poll upstream React docs** | `poll.yml`     | Same poll; enable **dry run** to log changes without starting translation                                                                                                                                                                                                                                                          |
+| Cron `0 */6 * * *`                  | `poll.yml`     | Poll all locales; call translation for changed upstreams when [scheduled translation is on](#turning-scheduled-translation-on) |
+| Manual **Poll upstream React docs** | `poll.yml`     | Same poll and same gate; enable **dry run** to log changes without starting translation |
 | Manual **Run Translation Workflow** | `workflow.yml` | Skip poll; run `ci:resolve-matrix` for `langs` input (empty = all configured). Optional `file_path` limits the run to one repository path and refreshes that file in place (see [Targeted file re-translation](#targeted-file-re-translation)). Optional `llm_model` overrides the environment `LLM_MODEL` for that dispatch only. |
 
 ### Targeted file re-translation
@@ -149,7 +166,7 @@ Concurrency applies at the **matrix job** level in [`workflow.yml`](https://gith
 | -------------------------- | -------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Each matrix locale job     | `translation-<lang>-<ref>` | `true`               | A newer run for the **same locale** on the **same ref** cancels the in-flight job for that locale only.                    |
 | Sibling locales in one run | —                          | —                    | `pt-br` and `ru` jobs in the same workflow run are independent; one locale starting another run does not cancel the other. |
-| Poll job                   | `upstream-poll-<ref>`      | `false`              | A overlapping scheduled or manual poll does not abort SHA detection mid-run.                                               |
+| Poll job                   | `upstream-poll-<ref>`      | `false`              | Overlapping polls do not abort SHA detection mid-run.                                                                      |
 
 **Manual vs poll:** Poll and manual translation both call the same reusable workflow. A manual **Run Translation Workflow** while a poll-triggered run is in flight can still cancel **matching locale** jobs (same `translation-<lang>-<ref>` group), but not jobs for other locales.
 
@@ -167,7 +184,7 @@ parallel_locale_jobs × MAX_LLM_CONCURRENCY
 
 Example: two locales and `MAX_LLM_CONCURRENCY: 4` → up to eight concurrent LLM requests across runners. Defaults suit a single locale; see [Configuration: Parallel matrix locales](Configuration#parallel-matrix-locales--capacity) for knobs and suggested environment values.
 
-**Workflow timeouts:** Translation jobs in [`workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml) no longer set `timeout-minutes` (GitHub Actions default applies, ~6 hours per job). A slow locale does not extend the limit for siblings; each matrix job has its own clock. [`poll.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/poll.yml) and [`release.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/release.yml) still cap at 15 minutes. CI smoke jobs cap at 120 minutes (see [CI workflow smoke gate](#ci-workflow-smoke-gate)).
+**Workflow timeouts:** Each translation job in [`workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml) is limited to 240 minutes, and the matrix preparation job to 10. A slow locale does not extend the limit for siblings; each matrix job has its own clock. [`poll.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/poll.yml) and [`release.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/release.yml) still cap at 15 minutes. CI smoke jobs cap at 120 minutes (see [CI workflow smoke gate](#ci-workflow-smoke-gate)).
 
 **When to stagger instead of fan-out:**
 
@@ -203,13 +220,13 @@ bun run ci:resolve-matrix --langs pt-br,ru
 
 ### Permissions
 
-The translation workflow needs `actions: write` on `GITHUB_TOKEN` (or the bot token used with `gh variable set`) so successful runs can update repository variables. The poll workflow only reads variables and repositories.
+The translation workflow needs `actions: write` on `GITHUB_TOKEN` (or the bot token used with `gh variable set`) so successful runs can update repository variables. The poll workflow only reads variables and repositories, and uses `actions: write` to keep its own schedule enabled.
 
 ## Operating translate-react (forks)
 
-No hosted backend: you set `LLM_API_KEY` (OpenAI-compatible API) and pay or quota-manage with the provider. Translation Actions use the [translate-react bot app](https://github.com/apps/translate-react-bot); secrets such as `BOT_APP_ID`, `BOT_PRIVATE_KEY`, `LLM_API_KEY`, optional `GH_PAT_TOKEN` / `OPENAI_PROJECT_ID`, and variables such as `LLM_MODEL` are wired in [`.github/workflows/workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml) and [`.github/workflows/poll.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/poll.yml). Review PRs on the locale fork; note this tool’s version (logs, `package.json`, or CI ref) when comparing runs.
+No hosted backend: you provide `LLM_API_KEY` and pay or quota-manage with the provider. Translation Actions use the [translate-react bot app](https://github.com/apps/translate-react-bot). Wire secrets (`BOT_APP_ID`, `BOT_PRIVATE_KEY`, `LLM_API_KEY`, optional `GH_PAT_TOKEN` / `OPENAI_PROJECT_ID`) and variables (`LLM_MODEL`, and others) in [`.github/workflows/workflow.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/workflow.yml) and [`.github/workflows/poll.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/poll.yml). Review PRs on the locale fork. Note this tool's version (logs, `package.json`, or CI ref) when comparing runs.
 
-Rate and cost knobs: [Configuration](Configuration) and [Workflow: Parallel matrix locales](Workflow#parallel-matrix-locales--capacity) (multi-locale Actions runs).
+Rate and cost knobs: [Configuration](Configuration) and [Workflow: Parallel matrix locales](Workflow#parallel-matrix-locales--capacity).
 
 ## Workflow smoke (`ci:smoke`)
 
@@ -222,6 +239,8 @@ bun run ci:smoke -- --files use-client.md --lang ru --model openai/gpt-oss-20b:f
 ```
 
 [`tests/integration/workflow.integration.spec.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/tests/integration/workflow.integration.spec.ts) mocks both GitHub and the LLM in CI; use it for fast regression tests without API calls.
+
+`full` runs skip `describing-the-ui.md` for locales other than `pt-br`, because that fixture is already in Portuguese.
 
 ## CI workflow smoke gate
 
@@ -236,20 +255,9 @@ Both smoke jobs cap at 120 minutes and upload `artifacts/smoke/` on every run. D
 
 ## Manual workflow smoke (`smoke.yml`)
 
-[`ci:smoke`](https://github.com/NivaldoFarias/translate-react/blob/main/package.json) is the tracked real-LLM harness with mocked GitHub. Locally:
+Same harness as [Workflow smoke (`ci:smoke`)](#workflow-smoke-cismoke). Commands and output layout are identical; this section covers Actions dispatch only.
 
-```bash
-bun run ci:smoke -- --profile quick
-bun run ci:smoke -- --profile quick --lang ru
-bun run ci:smoke -- --files use-client.md --lang ru --model openai/gpt-oss-20b:free
-bun run ci:smoke -- --profile quick --out-dir /tmp/smoke-run
-```
-
-`--files` overrides the profile fixture list. `--model` overrides `LLM_MODEL` for that run (same flag works on `bun run start`). `--out-dir`/`-o` or `SMOKE_OUTPUT_DIR` override the output directory.
-
-Outputs land in gitignored `artifacts/smoke/` (per-fixture `translated.md` and `pull-request.md`; `translation-progress-issue-comment.md` at the root when progress is posted). See [CONTRIBUTING: Workflow smoke](https://github.com/NivaldoFarias/translate-react/blob/main/CONTRIBUTING.md#workflow-smoke).
-
-Manual **[Smoke Workflow](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/smoke.yml)** (`workflow_dispatch`) runs the same harness in Actions. Inputs:
+Manual **[Smoke Workflow](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/smoke.yml)** (`workflow_dispatch`) inputs:
 
 | Input         | Default       | Role                                                                                                                                                               |
 | ------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -271,19 +279,23 @@ PR CI uses the same composite action for the required `pt-br` gate and optional 
 
 Semver is [`package.json`](https://github.com/NivaldoFarias/translate-react/blob/main/package.json) `version` (OpenRouter title defaults use `name` + `version` from there; see [`src/app/constants/`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/constants/)).
 
-Accumulate entries under `## [Unreleased]` in [`CHANGELOG.md`](https://github.com/NivaldoFarias/translate-react/blob/main/CHANGELOG.md) during development (curated bullets only; no commit-log auto-draft). CI on `main` / `dev` fails a bumped `package.json` `version` whose section lacks a date, footer link, or entries (see [`.github/workflows/ci.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/ci.yml) → `ci:verify-changelog`).
+Accumulate entries under `## [Unreleased]` in [`CHANGELOG.md`](https://github.com/NivaldoFarias/translate-react/blob/main/CHANGELOG.md) during development. CI on `main` / `dev` fails a bumped `package.json` `version` when its section lacks a date, footer link, or entries (`ci:verify-changelog` in [`.github/workflows/ci.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/ci.yml)).
 
 1. `bun run release:prepare patch|minor|major` — bump [`package.json`](https://github.com/NivaldoFarias/translate-react/blob/main/package.json) and promote `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` with a footer link (no git tag).
 2. Open a `dev` → `main` PR titled `release X.Y.Z`.
-3. Merge. [`.github/workflows/release.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/release.yml) tags the merge commit `vX.Y.Z` and publishes the GitHub Release from the curated changelog section (plus GitHub's auto PR list). It runs with the built-in `GITHUB_TOKEN` (`contents: write`); non-release merges are a no-op, and the workflow's manual trigger re-runs a backfill. Fork operators pin releases in workflow YAML; the README release badge resolves once at least one release exists.
+3. Merge with a merge commit, not a squash. [`release.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/release.yml) tags the merge commit `vX.Y.Z` and publishes the GitHub Release from the curated changelog section. Non-release merges are a no-op; use the workflow manual trigger to re-run. Fork operators pin tool refs in workflow YAML.
 
 Rough bump rules: **patch** — fixes / internal prompts, same env contract; **minor** — new optional env or backward-compatible behavior; **major** — breaking env or workflow contract.
 
 ## Stable 1.x expectations
 
-A `1.0.0` release is not the current goal. When it happens, it should mean: stable required env names in [`env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/schemas/env.schema.ts), a documented run sequence (LLM check → GitHub → sync → discover → translate → PRs → optional issue comment), and a path for `reactjs` org maintainers to install the bot on a locale repo and turn on automatic translation with minimal setup on that repo.
+A `1.0.0` release is not the current goal. When it ships, it should mean:
 
-Until then, `0.x` is expected. Pin the tool ref in your fork workflow when you need a fixed version.
+- Stable required env names in [`env.schema.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/schemas/env.schema.ts)
+- Documented run sequence: LLM check → GitHub → sync → discover → translate → PRs → optional issue comment
+- A path for `reactjs` org maintainers to install the bot on a locale repo with minimal setup
+
+Until then, expect `0.x`. Pin the tool ref in your fork workflow when you need a fixed version.
 
 ## GitHub repository settings (maintainers)
 
@@ -291,8 +303,8 @@ Check occasionally alongside workflow YAML (`permissions` in [`.github/workflows
 
 - **Actions → General** — `GITHUB_TOKEN` default permission (read vs write); fork workflow approval; log/artifact retention.
 - **Rulesets / branch protection** — CI required on default branch; force-push policy.
-- **Secrets and variables** — secrets for keys; variables for defaults (`LLM_MODEL`, `BUN_VERSION`, optional `HEADER_APP_*`); use **environments** with protection rules if you gate `development` / `production` runs.
-- **Security** — Dependabot is configured in [`.github/dependabot.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/dependabot.yml) (weekly `npm` and `github-actions` updates targeting the `dev` branch on this repo). Enable secret scanning on your fork if available; report issues per [`SECURITY.md`](https://github.com/NivaldoFarias/translate-react/blob/main/SECURITY.md).
+- **Secrets and variables** — secrets for keys; variables for defaults (`LLM_MODEL`, `SCHEDULED_TRANSLATION_ENABLED`, optional `HEADER_APP_*`); use **environments** with protection rules if you gate `development` / `production` runs.
+- **Security** — Dependabot is configured in [`.github/dependabot.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/dependabot.yml) (weekly `bun` and `github-actions` updates targeting the `dev` branch on this repo). Enable secret scanning on your fork if available; report issues per [`SECURITY.md`](https://github.com/NivaldoFarias/translate-react/blob/main/SECURITY.md).
 - **Community** — Issue templates, PR template, [`CODE_OF_CONDUCT.md`](https://github.com/NivaldoFarias/translate-react/blob/main/CODE_OF_CONDUCT.md), and [`.github/CODEOWNERS`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/CODEOWNERS) live in the main repository.
 - **Collaborators** — Who approves external fork workflow runs; who edits secrets.
 
@@ -354,9 +366,18 @@ flowchart LR
     G -->|No| E
 ```
 
-**Pipeline:** Deduplicate by `path` → optional restrict to `TRANSLATION_FILE_PATHS` when set → Language cache lookup (cache hits bypassed for targeted paths) → Open PR filter (`TranslationPullRequestValidityManager`: skip when mergeable and fork content reads as translated, except for targeted paths; re-queue on conflict, out of sync, `not_translated`, or targeted re-translation) → Content fetch (batched) → Language detection
+**Pipeline:**
 
-**Source content (`getFile`):** After the PR filter, each candidate is loaded with `repos.getContent` on the **upstream** repository at the **default branch** (`main`), using `file.path`. The runner does **not** read blobs from the fork or from a `translate/...` branch tip, so an existing translation on a topic branch cannot be mistaken for English source.
+1. Deduplicate by `path`
+2. Optional restrict to `TRANSLATION_FILE_PATHS`
+3. Language cache lookup (bypassed for targeted paths)
+4. Open PR filter (`TranslationPullRequestValidityManager`)
+5. Content fetch (batched)
+6. Language detection
+
+Open PR filter skips mergeable PRs with translated fork content (except targeted paths). Re-queues on conflict, `out_of_sync`, `not_translated`, or targeted re-translation.
+
+**Source content (`getFile`):** Loads each candidate from the **upstream** default branch (`main`). The runner does not read fork blobs or `translate/...` branch tips, so an existing translation cannot be mistaken for English source.
 
 **PR file list reliability (`filterByPRs`):** Open PRs are mapped to changed paths via `getPullRequestFiles`, which retries transient failures. If the file list for a PR cannot be loaded after retries, discovery **fails** instead of omitting that PR from the map (which would queue already-translated paths for another run).
 
@@ -409,9 +430,11 @@ flowchart TD
     J --> F
 ```
 
-**Translatable (segment path):** prose `text` nodes, combined link labels, frontmatter `description` (separate frontmatter batch).
+**Translatable (segment path):** prose text, comments in JavaScript and TypeScript fences, and frontmatter `description` (separate frontmatter batch).
 
-**Frozen (never sent to the LLM on the segment path):** fenced code blocks, inline code, MDX expressions (including `{/*slug*/}` comments), JSX component wrappers.
+**Inline groups:** a paragraph or heading with inline code, links or emphasis is sent as one segment. Its markup is replaced by tags (`<c0>` for code, `<s0>` for a link or emphasis), so the model can move it to fit the target language. The original markup is restored afterwards. If the model drops or changes a tag, or joins or adds lines, the group is rejected and its text is translated as separate segments ([`inline-groups.util.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/markdown/segments/inline-groups.util.ts)).
+
+**Frozen (kept exactly as in the source):** fenced code apart from its comments, inline code, link URLs, MDX expressions (including `{/*slug*/}` comments), JSX component wrappers, and the text of `<ConsoleBlock>` and `<ConsoleLogLine>`, which mirrors what the runtime prints.
 
 **Segment batches:** `remark-parse` + `remark-mdx` + `remark-gfm` extract segments with byte offsets; [`packSegmentsIntoBatches`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/markdown/segments/segment-batch.util.ts) respects the chunking token budget and estimated JSON response size, and caps at **20 segments per batch** (`SEGMENT_BATCH_MAX_ITEMS_PER_BATCH`). The LLM receives opaque `sN` keys in JSON (not long mdast paths); responses are remapped before reinsert. [`TranslationLlmClient.callLanguageModelSegmentBatch`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/llm/translation-llm.client.ts) handles structured JSON validation.
 
@@ -441,7 +464,7 @@ flowchart TD
 
 #### Stale PR conflict handling
 
-**Discovery (`filterByPRs`):** Open PRs are listed; files touched by a PR get `checkPullRequestStatus`. Valid (mergeable, translated) PRs cause the file to be skipped. `out_of_sync` PRs (open, mergeable state indicates conflict) are **kept in the work queue** and summarized in `invalidPRsByFile` for messaging in the pull request body (`> [!NOTE]` via [`pr-body.builder.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/pr-body.builder.ts)) — the PR is **not** closed during discovery.
+**Discovery (`filterByPRs`):** Open PRs are listed; each touched file gets `checkPullRequestStatus`. Valid PRs are skipped. `out_of_sync` PRs stay in the work queue; `invalidPRsByFile` drives the PR body `> [!NOTE]` ([`pr-body.builder.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/pr-body.builder.ts)). PRs are not closed during discovery.
 
 Each translation PR body also links reviewers to [For React Docs Maintainers](https://github.com/NivaldoFarias/translate-react/wiki/For-React-Docs-Maintainers) (locale-specific text from the PR template).
 
@@ -472,9 +495,9 @@ flowchart TD
 - `mergeable === false` and `mergeable_state === "unknown"`
 - `mergeable` remains `null` after all polling attempts (conservative fallback)
 
-**Why not merge conflicts by hand:** merging hunks tends to mix old and new wording in one file. Re-translating from the current upstream keeps tone and glossary usage consistent and avoids a custom three-way merge for prose.
+**Why not merge conflicts by hand:** Merging hunks mixes old and new wording. Re-translating from current upstream keeps glossary usage consistent.
 
-When `invalidPRsByFile` is set from discovery, the PR body adds a `> [!NOTE]` conflict notice describing the refreshed branch (not a closed/recreated PR). Every PR body opens with a human-review paragraph from the locale template, then a `> [!TIP]` linking to [For React Docs Maintainers](For-React-Docs-Maintainers). Advisory post-translation guard failures add a grouped `<details>` validation section when `reviewerNotices` is non-empty.
+When `invalidPRsByFile` is set, the PR body adds a `> [!NOTE]` about the branch refresh. Every PR body opens with the locale draft notice, a `> [!TIP]` link to [For React Docs Maintainers](For-React-Docs-Maintainers), and optional advisory `<details>` when guards report issues.
 
 ### Stage 6: Progress Reporting
 
@@ -528,7 +551,7 @@ flowchart TD
 **Error handling strategy:**
 
 - **Per file:** On failure after branch work, `cleanupFailedTranslation` deletes the translation branch when possible; the result is stored with `error` set; processing continues with the next file unless the circuit breaker trips.
-- **Circuit breaker:** After `MAX_CONSECUTIVE_FAILURES` consecutive failures, `processFile` throws before starting the next file’s work. Files within a batch process serially (not concurrently), so that rejection stops the `for`-loop in `processBatch` immediately, `processBatches` stops, and **`run()` fails**; later batches are not processed.
+- **Circuit breaker:** After `MAX_CONSECUTIVE_FAILURES` consecutive failures, `processFile` throws and `run()` fails. Files process serially within a batch, so later batches do not run.
 - **Workflow-level:** `RunnerService.run()` wraps the body in `try`/`catch`, logs `Translation workflow failed`, then **rethrows** so `main` can exit with code `1`.
 
 ### Empty discovery (no files to translate)

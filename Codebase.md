@@ -1,4 +1,4 @@
-Layout and services for the `translate-react` repository. Run order and stages: [Workflow](Workflow). Environment variables: [Configuration](Configuration). Community files (Dependabot, issue/PR templates, funding, code of conduct): [Workflow: GitHub repository settings (maintainers)](Workflow#github-repository-settings-maintainers).
+Layout and services for the `translate-react` repository. Run order: [Workflow](Workflow). Environment variables: [Configuration](Configuration). Community files: [Workflow: GitHub repository settings (maintainers)](Workflow#github-repository-settings-maintainers).
 
 ## Source tree
 
@@ -39,7 +39,7 @@ src/
 │   │           └── definition.ts
 │   └── utils/common.util.ts
 ├── ci/                     # GitHub Actions helpers
-│   ├── actions/            # poll-upstream, resolve-matrix
+│   ├── actions/            # poll-upstream, poll-gate, resolve-matrix, select-matrix, smoke, release
 │   ├── schemas/env.schema.ts
 │   ├── services/upstream/
 │   └── utils/
@@ -72,7 +72,7 @@ src/
 
 ## System overview
 
-[`main.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/main.ts) imports `runnerService` from [`composition.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/composition.ts). **RunnerService** drives GitHub, translator, language detector, and cache (see [Workflow](Workflow)). **GitHubService** and **TranslatorService** call the GitHub REST API and the configured LLM endpoint. Errors reach [`handleTopLevelError`](https://github.com/NivaldoFarias/translate-react/blob/main/src/shared/errors/error.helpers.ts) in `main.ts` (Pino, then `process.exit(1)`).
+[`main.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/main.ts) imports `runnerService` from [`composition.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/composition.ts). **RunnerService** orchestrates GitHub, translation, language detection, and cache ([Workflow](Workflow)). **GitHubService** and **TranslatorService** call the GitHub REST API and the configured LLM endpoint. Errors reach [`handleTopLevelError`](https://github.com/NivaldoFarias/translate-react/blob/main/src/shared/errors/error.helpers.ts) in `main.ts`, then `process.exit(1)`.
 
 ```mermaid
 graph TB
@@ -132,7 +132,7 @@ graph TB
 
 ## Service architecture
 
-A single **GitHubService** exposes all GitHub operations, internally composing five implementation classes:
+**GitHubService** composes five internal classes (repository, content, pull request, progress issue, branch):
 
 ```mermaid
 classDiagram
@@ -185,7 +185,7 @@ Code under `src/app/services/runner/`. [`RunnerService.run()`](https://github.co
 
 ### GitHub Service
 
-Single public API (`services/github/`) for all GitHub operations. Internally composes five classes:
+Public API under `services/github/`. Internally composes:
 
 - **GitHubRepository**: Fork sync, tree fetching (`.md` in `src/`), token verification, translation guidelines retrieval
 - **GitHubRepositoryContent**: Upstream default-branch source reads (`getFile`), commits (branch-tip `sha` before contents API writes)
@@ -206,9 +206,9 @@ Public methods delegate to the appropriate internal class. `github.content.ts` i
 - [`postprocess/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/postprocess) — shared mechanical repairs (`applyMechanicalTranslationRepairs` in `translation-output-cleanup.ts`) and chunk reassembly
 - [`chunking/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/chunking) — token limits and markdown splitting
 - [`markdown/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/markdown) — frontmatter, fence cleanup, regexes
-- [`markdown/segments/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/markdown/segments) — AST extract, token-budgeted batch packing, offset reinsert
+- [`markdown/segments/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/markdown/segments) — AST extract, inline groups, token-budgeted batch packing, offset reinsert
 
-**Markdown body (default):** segment-first via `translateMarkdownBody` — extract translatable mdast segments on the **unmasked** body, batch structured `segmentBatch` LLM calls (opaque `sN` keys), reinsert by byte offset. Parse warnings or exhausted batch recovery fall back to `translateMarkdownBodyLegacy`. Operator detail: [Workflow: Markdown body translation](Workflow#markdown-body-translation).
+**Markdown body (default):** Segment-first via `translateMarkdownBody` — extract mdast segments, batch structured LLM calls, reinsert by byte offset. Falls back to `translateMarkdownBodyLegacy` on parse warnings or exhausted batch recovery. Detail: [Workflow: Markdown body translation](Workflow#markdown-body-translation).
 
 ```mermaid
 flowchart TD
@@ -245,9 +245,11 @@ flowchart TD
 | Blocking | `contentRatio`, `nonEmptyContent`                                                                                          | `ApplicationError`; no PR for that file                                                |
 | Advisory | `headingsPreserved`, `markdownLinksPreserved`, `frontmatterPreserved`, `fenceFunctionIdentifiers`, `fenceJsxStaticText`, … | PR ships with `reviewerNotices` → grouped `<details>` and per-violation `diff` in body |
 
+`englishServerClientTerms` runs for `ru` only and ignores console output. `fenceFunctionIdentifiers` ignores code comments.
+
 `markdownLinksPreserved` and `extraMarkdownLinks` compare MDN docs URLs via `canonicalizeMarkdownLinkUrlForComparison()` so mechanical `en-US`→target rewrites do not false-positive advisory notices.
 
-There are no guard-driven LLM retries. Pull request review feedback is **not** fed back into the translator; maintainers fix open PRs on the branch manually ([For React Docs Maintainers](For-React-Docs-Maintainers)).
+There are no guard-driven LLM retries. Review feedback is not fed back into the translator; maintainers edit open PRs on the branch ([For React Docs Maintainers](For-React-Docs-Maintainers)).
 
 **Translation guidelines**: Loaded from upstream `GLOSSARY.md`, passed to the LLM as system instruction.
 
@@ -296,17 +298,15 @@ Locales with many per-pass test helpers (for example `ru`) may add `repairs/help
 
 ### Language Detector Service
 
-Statistical language detection (`services/language-detector/language-detector.service.ts`) using Compact Language Detector (CLD).
+Statistical language detection (CLD) in `services/language-detector/language-detector.service.ts`.
 
-**Detection Flow:**
+1. Skip when content is below minimum length
+2. Run CLD
+3. Require reliability and confidence above 80%
+4. Compute translation ratio: `targetScore / (targetScore + sourceScore)`
+5. Mark translated when `ratio > 0.5`
 
-1. Check content length (skip if below minimum)
-2. Run CLD detection
-3. Verify reliability and confidence (> 80%)
-4. Calculate translation ratio: `targetScore / (targetScore + sourceScore)`
-5. Mark as translated if `ratio > 0.5`
-
-This ratio-based approach handles mixed-language content (code examples, technical terms) better than binary detection.
+The ratio handles mixed-language content (code examples, technical terms) better than binary detection.
 
 ### Cache Service
 
@@ -316,7 +316,7 @@ In-memory caching (`services/cache/`) for runtime-scoped data.
 
 ## Error handling
 
-**ApplicationError** covers domain workflow failures (empty file, blocking post-translation guards, circuit breaker, and similar). It carries `ErrorCode`, an operation name, and optional metadata. Inner code rethrows `ApplicationError` unchanged; Octokit and OpenAI errors usually bubble to the boundary.
+**ApplicationError** covers domain workflow failures (empty file, blocking guards, circuit breaker). It carries `ErrorCode`, an operation name, and optional metadata. Inner code rethrows `ApplicationError` unchanged; library errors usually bubble to the boundary.
 
 **Top-level handler** (`main.ts` via `handleTopLevelError`):
 

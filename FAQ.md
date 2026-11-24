@@ -1,6 +1,6 @@
 ## Where is the full documentation?
 
-This wiki holds operator and maintainer depth. The [repository README](https://github.com/NivaldoFarias/translate-react/blob/main/README.md) is the entry hub: **How it works**, quick start, prerequisites, and links here. See also the README [Documentation](https://github.com/NivaldoFarias/translate-react/blob/main/README.md#documentation) table.
+Operator and maintainer docs live in this wiki. The [repository README](https://github.com/NivaldoFarias/translate-react/blob/main/README.md) is the entry hub: how it works, quick start, prerequisites, and links here.
 
 ## Where are environment variable tables?
 
@@ -8,7 +8,12 @@ This wiki holds operator and maintainer depth. The [repository README](https://g
 
 ## Why did poll not run translation?
 
-Upstream SHA unchanged since the last successful run for that locale (`UPSTREAM_SHA_*` variables). See [Workflow: Automated upstream polling](Workflow#automated-upstream-polling).
+Either scheduled translation is off, or nothing changed:
+
+- `SCHEDULED_TRANSLATION_ENABLED` is not exactly `true`. Polls still run, but they do not start translation. See [Workflow: Turning scheduled translation on](Workflow#turning-scheduled-translation-on).
+- The upstream SHA is unchanged since the last successful run for that locale (`UPSTREAM_SHA_*` variables). See [Workflow: Automated upstream polling](Workflow#automated-upstream-polling).
+
+The poll run’s step summary lists the changed locales and says why translation started or not.
 
 ## Do I need an LLM API key?
 
@@ -25,13 +30,13 @@ Use `tests/integration/workflow.integration.spec.ts` with mocked GitHub. See [Wo
 
 ## How does markdown body translation work?
 
-By default the runner translates prose **segments** (AST extract → structured `segmentBatch` LLM calls → offset reinsert). Fenced code, inline code, MDX expressions, and JSX wrappers stay frozen. There is no env flag to toggle this path.
+By default the runner translates prose **segments** (AST extract → `segmentBatch` LLM calls → offset reinsert). A paragraph or heading with inline code, links or emphasis is one segment, with its markup replaced by tags, so the model can reorder the sentence. Fenced code (except comments), MDX expressions, JSX wrappers and console output stay frozen. No env flag toggles this path.
 
-When remark reports parse warnings, or segment batches fail after in-batch recovery, the runner falls back to legacy full-body translation (optional `MASK_VERBATIM_LARGE_FENCES`, then direct or chunked LLM). See [Workflow: Markdown body translation](Workflow#markdown-body-translation).
+On remark parse warnings or exhausted batch recovery, the runner falls back to legacy full-body translation (optional `MASK_VERBATIM_LARGE_FENCES`, then direct or chunked LLM). See [Workflow: Markdown body translation](Workflow#markdown-body-translation).
 
 ## Why did a page use full-body fallback?
 
-Check logs at `LOG_LEVEL=debug` for `Segment extraction unsafe` or `Segment batch translation failed; falling back to full-body translation`. Common causes: remark parse warnings on unusual MDX, or persistent batch failures after split and per-segment retries. Fallback is expected and safe; the file still translates.
+Check logs at `LOG_LEVEL=debug` for `Segment extraction unsafe` or `Segment batch translation failed; falling back to full-body translation`. Common causes: remark parse warnings on unusual MDX, or persistent batch failures after split and per-segment retries. Fallback is expected; the file still translates.
 
 ## How do I fix a bot PR after requesting changes?
 
@@ -65,4 +70,4 @@ On pull requests only, when the diff touches `src/app/services/translator/`, `sr
 
 ## Where did `docs/` go?
 
-Content moved to this wiki (drafts in `.cursor/wiki/` until published). `CHANGELOG.md`, `SECURITY.md`, and `CODE_OF_CONDUCT.md` stay in the repo.
+Content moved to this wiki. `CHANGELOG.md`, `SECURITY.md`, and `CODE_OF_CONDUCT.md` stay in the repo.
