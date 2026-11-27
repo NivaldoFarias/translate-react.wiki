@@ -150,7 +150,7 @@ classDiagram
     }
     class GitHubRepositoryContent {
         +getFile()
-        +commitTranslation()
+        +createTranslationCommit()
     }
     class GitHubPullRequest {
         +createPullRequest()
@@ -161,9 +161,8 @@ classDiagram
         +commentCompiledResultsOnIssue()
     }
     class GitHubBranch {
-        +createBranch()
         +getBranch()
-        +refreshTranslationBranchPreservePr()
+        +pointBranchAtCommit()
         +deleteBranch()
     }
     GitHubService *-- GitHubRepository

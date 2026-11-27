@@ -383,30 +383,28 @@ Open PR filter skips mergeable PRs with translated fork content (except targeted
 
 ### Stage 5: Batch Translation
 
-Processes queued files: branch creation → translation → commit → PR.
+Processes queued files: translation → commit → branch update → PR.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> BranchCheck
-    BranchCheck --> CreateBranch : missing
-    BranchCheck --> Translate : exists
-    CreateBranch --> Translate
+    [*] --> Translate
     Translate --> Commit : valid
-    Translate --> Cleanup : error
-    Commit --> CreatePR
+    Translate --> [*] : error or no-op (branch untouched)
+    Commit --> MoveBranch
+    MoveBranch --> CreatePR
     CreatePR --> [*]
-    Cleanup --> [*]
+    CreatePR --> Cleanup : error
+    Cleanup --> [*] : skips branches with an open PR
 ```
 
 **Operations:**
 
-- **Existing PR guard:** Before branch work, `processFile` checks `findPullRequestByBranch` + `checkPullRequestStatus`. Mergeable open PRs with translated fork content skip translate/commit unless the path is listed in `TRANSLATION_FILE_PATHS`.
+- **Existing PR guard:** Before translating, `processFile` checks `findPullRequestByBranch` + `checkPullRequestStatus`. Mergeable open PRs with translated fork content skip translate/commit unless the path is listed in `TRANSLATION_FILE_PATHS`.
 - **Out of sync:** When `invalidReason === out_of_sync`, reuses branch and PR, refreshes the branch from the fork default tip, re-translates from upstream English, and updates the PR body (see [For React Docs Maintainers](For-React-Docs-Maintainers)).
 - **Targeted re-translation:** When `TRANSLATION_FILE_PATHS` includes the file, the same branch/PR refresh path as `out_of_sync` applies even if the PR is otherwise valid.
-- Branch: `createOrGetTranslationBranch` (reuses existing or creates new)
 - Translate: frontmatter `description` (when present) plus markdown body via the **segment-first** path ([Markdown body translation](#markdown-body-translation)); legacy full-body or chunked translation when segment extraction or batching cannot complete safely
-- Commit: `commitTranslation` → `createOrUpdatePullRequest` (see [Branch-tip SHA before commit](#branch-tip-sha-before-commit))
-- Error: `cleanupFailedTranslation`, circuit-breaker at `MAX_CONSECUTIVE_FAILURES`
+- Commit: `commitTranslation` builds the commit on the fork tip, then moves or creates the branch (see [Commit, then move the branch](#commit-then-move-the-branch)) → `openTranslationPullRequest`
+- Error: `cleanupFailedTranslation` (keeps branches with an open PR), circuit-breaker at `MAX_CONSECUTIVE_FAILURES`
 
 #### Markdown body translation
 
@@ -450,17 +448,11 @@ flowchart TD
 
 **Post-translation guards** run on the assembled file after mechanical repairs regardless of path. Blocking guards (`contentRatio`, `nonEmptyContent`) still prevent opening a PR; advisory guards ship as `reviewerNotices` in the PR body. See [Codebase: Post-translation validation](Codebase#translator-service).
 
-#### Branch-tip SHA before commit
+#### Commit, then move the branch
 
-> [!NOTE]
-> GitHub [`createOrUpdateFileContents`](https://docs.github.com/rest/repos/contents#create-or-update-file-contents)
-> needs the **current** blob `sha` when replacing a file. Discovery stores a `sha` from
-> upstream `getContent` (default branch) for reading source bytes; a **reused** `translate/...`
-> branch may already point
-> that path at a **different** blob. `commitTranslation` therefore calls `repos.getContent` on the
-> **fork** for `path` at `branch.ref`, uses that `sha` on update, and **omits** `sha` when the path
-> is missing on the branch (create). Sending a stale `sha` yields **HTTP 409 Conflict** (body text
-> indicates the `sha` does not match).
+`commitTranslation` builds the translation commit with the Git Data API (`git.createTree` on the fork default tip's tree, then `git.createCommit` with the tip as its only parent). Only then does it point the `translate/...` branch at that commit: a forced `git.updateRef` when the branch exists, `git.createRef` when it doesn't.
+
+The branch is never deleted and recreated, and it isn't touched until the translation has finished and the commit exists. An open PR keeps its head the whole time, and a failed or no-op translation leaves the branch as it was. Deleting the head of an open PR leaves it unmergeable even after the branch comes back (pt-br #1182).
 
 #### Stale PR conflict handling
 
@@ -468,11 +460,13 @@ flowchart TD
 
 Each translation PR body also links reviewers to [For React Docs Maintainers](https://github.com/NivaldoFarias/translate-react/wiki/For-React-Docs-Maintainers) (locale-specific text from the PR template).
 
-**Translation (`TranslationBranchLifecycleManager.prepareTranslationBranch`):** Behavior depends on why the existing PR is invalid:
+**Translation (`TranslationBranchLifecycleManager.commitTranslation`):** Runs after the translation finishes. Behavior depends on why the existing PR is invalid:
 
-- **`out_of_sync`** (the common conflict case reaching this stage): the branch is refreshed from the fork default tip via `refreshTranslationBranchPreservePr`, and the **same PR is reused** — reset in place, not closed. `openTranslationPullRequest` updates that PR's body instead of opening a new one.
+- **`out_of_sync`** (the common conflict case reaching this stage): the branch moves to the new commit, and the **same PR is reused**. It's refreshed in place, not closed. `openTranslationPullRequest` updates that PR's body instead of opening a new one.
 - **`TRANSLATION_FILE_PATHS`** (targeted re-translation with an open PR): same refresh-in-place behavior as `out_of_sync`.
-- **Any other invalid reason with an existing branch/PR** (`recreateTranslationBranchClosePr`): if the PR has a qualifying `APPROVED` review, the branch is refreshed and the PR is preserved the same way. Otherwise the workflow comments and closes the PR, deletes the translation branch, and creates a fresh branch for a new PR.
+- **Any other invalid reason with an existing PR:** if the PR has a qualifying `APPROVED` review, it's preserved the same way. Otherwise the workflow comments on and closes the PR, then moves the branch to the new commit and opens a new PR.
+
+Branch cleanup never deletes a branch with an open PR: neither after a failed file (`cleanupFailedTranslation`) nor on SIGINT (`GitHubBranch.cleanup`).
 
 ```mermaid
 flowchart TD
@@ -482,11 +476,10 @@ flowchart TD
     D -->|out_of_sync| E[Refresh branch, keep same PR]
     D -->|other + approved review| E
     D -->|other, no approved review| F[Comment + close PR]
-    F --> G[Delete translation branch]
-    G --> H[Create fresh branch]
     E --> I[Re-translate from current upstream]
-    H --> I
-    I --> J[Commit + open or update PR]
+    F --> I
+    I --> J[Commit on fork tip, move branch with forced update]
+    J --> K[Open or update PR]
 ```
 
 **Conflict detection:** The workflow fetches `mergeable` and `mergeable_state` for each existing PR. GitHub computes `mergeable` asynchronously, so when the value is `null` the workflow polls up to 3 times (2 s apart). A PR is treated as conflicted when:
@@ -550,7 +543,7 @@ flowchart TD
 
 **Error handling strategy:**
 
-- **Per file:** On failure after branch work, `cleanupFailedTranslation` deletes the translation branch when possible; the result is stored with `error` set; processing continues with the next file unless the circuit breaker trips.
+- **Per file:** On failure after the commit, `cleanupFailedTranslation` deletes the translation branch unless it has an open PR; the result is stored with `error` set; processing continues with the next file unless the circuit breaker trips.
 - **Circuit breaker:** After `MAX_CONSECUTIVE_FAILURES` consecutive failures, `processFile` throws and `run()` fails. Files process serially within a batch, so later batches do not run.
 - **Workflow-level:** `RunnerService.run()` wraps the body in `try`/`catch`, logs `Translation workflow failed`, then **rethrows** so `main` can exit with code `1`.
 
