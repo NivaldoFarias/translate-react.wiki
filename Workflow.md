@@ -102,7 +102,8 @@ flowchart TD
   Gate -->|no| Summary[step summary only]
   PollJob -->|no changes| Done[workflow ends]
   Translate --> Run[bun run start per matrix.lang]
-  Run -->|success| Var[gh variable set UPSTREAM_SHA_*]
+  Run -->|success, no backlog| Var[gh variable set UPSTREAM_SHA_*]
+  Run -->|backlog left| Hold[SHA unchanged, next poll runs again]
 ```
 
 ### Stored SHAs
@@ -110,20 +111,44 @@ flowchart TD
 For each `lang` in the registry, the workflow stores the processed upstream tip in a repository variable:
 
 - Name: `UPSTREAM_SHA_<LANG>` with hyphens mapped to underscores (e.g. `pt-br` → `UPSTREAM_SHA_PT_BR`)
-- Updated: only after a **successful** matrix job for that locale (`Record upstream SHA` step), and **not** when a manual run sets `file_path` (targeted refresh only)
+- Updated: only after a **successful** matrix job for that locale (`Record upstream SHA` step) that left no backlog, and **not** when a manual run sets `file_path` (targeted refresh only)
 - Read: poll job via [`UpstreamShaVariableReader`](https://github.com/NivaldoFarias/translate-react/blob/main/src/ci/services/upstream/upstream-sha-variable.reader.ts)
 
 If a translation run fails, the variable is left unchanged so the next poll still sees a mismatch and can retry.
+
+### Run limits
+
+Each run processes at most `MAX_FILES_PER_RUN` files (default `3`). Refreshes of open translation PRs count and go first, then new files, each group in path order. Once `MAX_OPEN_TRANSLATION_PRS` translation PRs are open (default `10`, counting upstream PRs from the fork's `translate/...` branches), the run stops opening new PRs but still refreshes open ones. Set either to `0` to remove it. Targeted runs (`file_path`) ignore both.
+
+A run that leaves files for later, or has a failed file, writes `has_backlog=true` and keeps `UPSTREAM_SHA_<LANG>` where it was. The next poll sees the mismatch and dispatches another run, which picks up the next files. A file that keeps failing therefore makes every poll run again until it's fixed or the SHA is set by hand.
+
+### Translation run summary
+
+Each translation job writes a step summary for its locale, also when the run stops early (circuit breaker, startup failure). It shows:
+
+- File counts: processed, succeeded, failed, left for a later run by `MAX_FILES_PER_RUN`, and held by `MAX_OPEN_TRANSLATION_PRS`
+- PRs opened and updated, with links
+- Prompt and completion tokens, and cost when the provider reports it
+- Failed files with the first line of their error, and advisory guard issue counts
+- Degraded paths: GitHub calls that fell back to `GH_PAT_TOKEN` after a 403, and files discovery kept after a check failed open
+- Open translation PRs whose latest maintainer review requests changes
+
+Failed files and fail-opens also show as warning annotations on the run. PAT fallbacks only appear in the summary, because some 403s are expected. A hard failure turns the job red, and the summary shows its message under "Run stopped early".
 
 ### Turning scheduled translation on
 
 Scheduled translation is off by default. A poll starts translation only when all of these hold:
 
-- At least one upstream changed.
+- The locale's row in [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json) has `"scheduled": true`. The poll skips every other locale, and doesn't check its upstream.
+- At least one scheduled locale's upstream changed.
 - The `SCHEDULED_TRANSLATION_ENABLED` repository variable is exactly `true`.
 - The poll was not started with **dry run**.
 
-Otherwise the poll still detects changes and writes a step summary with the changed locales, their upstream SHAs and the reason. Manual **Run Translation Workflow** runs do not read the variable.
+Otherwise the poll still detects changes for scheduled locales and writes a step summary with the changed locales, their upstream SHAs and the reason. Manual **Run Translation Workflow** runs read neither `scheduled` nor the variable, so any locale can still be run by hand.
+
+To roll back, set `"scheduled": false` on the locale, or clear `SCHEDULED_TRANSLATION_ENABLED` to stop every locale.
+
+The translation job doesn't cancel a run in progress: a newer run for the same locale waits for it to finish.
 
 Each poll also calls the workflow `enable` API, so GitHub does not disable the schedule after 60 days without repository activity.
 
@@ -198,7 +223,7 @@ Example: two locales and `MAX_LLM_CONCURRENCY: 4` → up to eight concurrent LLM
 Checklist for enabling a new locale in this repository and on your fork (no codegen; edit files by hand).
 
 - [ ] **Upstream and fork:** Fork [`reactjs/<lang>.react.dev`](https://github.com/reactjs) (not `en.react.dev`). Install the [translate-react bot](https://github.com/apps/translate-react-bot) on the fork with write access.
-- [ ] **Registry:** Add one object to [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json) (`lang`, `upstream_owner`, `upstream_name`, `fork_name`, optional `translation_guidelines_file`). Poll compares each locale’s **own** upstream default branch SHA to `UPSTREAM_SHA_<LANG>` (hyphens → underscores). Leave the variable unset until the first successful run; unset is treated as “changed” on the next poll. See [Stored SHAs](#stored-shas).
+- [ ] **Registry:** Add one object to [`.github/locales.json`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/locales.json) (`lang`, `upstream_owner`, `upstream_name`, `fork_name`, optional `translation_guidelines_file`, and `scheduled`, which defaults to `false`). Poll compares each locale’s **own** upstream default branch SHA to `UPSTREAM_SHA_<LANG>` (hyphens → underscores). Leave the variable unset until the first successful run; unset is treated as “changed” on the next poll. See [Stored SHAs](#stored-shas).
 - [ ] **Locale module:** Add `src/app/locales/<lang>/` with `locale.ts`, `rules.ts`, and `repairs/` (`index.ts`, `constants.ts`, `definition.ts`). Copy an existing locale as a template. Register the definition in [`registry.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/registry.ts). When production validates locale-specific mechanical glitches, register the repair hook in [`repairs/registry.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/locales/repairs/registry.ts).
 - [ ] **Layout and parity tests:** Run `bun test tests/app/locales/locale-module-layout.spec.ts` and `bun test tests/ci/locale-registry-parity.spec.ts` (or full `bun test`). Layout enforces `module-layout.constants.ts`; parity enforces `.github/locales.json` ↔ `registry.ts`.
 - [ ] **Smoke dispatch UI:** Add the locale to the `lang` choice list in [`.github/workflows/smoke.yml`](https://github.com/NivaldoFarias/translate-react/blob/main/.github/workflows/smoke.yml) (GitHub `choice` options are static; keep them in sync with `.github/locales.json`).
@@ -434,17 +459,18 @@ flowchart TD
 
 **Frozen (kept exactly as in the source):** fenced code apart from its comments, inline code, link URLs, MDX expressions (including `{/*slug*/}` comments), JSX component wrappers, and the text of `<ConsoleBlock>` and `<ConsoleLogLine>`, which mirrors what the runtime prints.
 
-**Segment batches:** `remark-parse` + `remark-mdx` + `remark-gfm` extract segments with byte offsets; [`packSegmentsIntoBatches`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/markdown/segments/segment-batch.util.ts) respects the chunking token budget and estimated JSON response size, and caps at **20 segments per batch** (`SEGMENT_BATCH_MAX_ITEMS_PER_BATCH`). The LLM receives opaque `sN` keys in JSON (not long mdast paths); responses are remapped before reinsert. [`TranslationLlmClient.callLanguageModelSegmentBatch`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/llm/translation-llm.client.ts) handles structured JSON validation.
+**Segment batches:** `remark-parse` + `remark-mdx` + `remark-gfm` extract segments with byte offsets; [`packSegmentsIntoBatches`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/markdown/segments/segment-batch.util.ts) respects the chunking token budget and estimated JSON response size, and caps at **20 segments per batch** (`SEGMENT_BATCH_MAX_ITEMS_PER_BATCH`). The LLM receives opaque `sN` keys in JSON (not long mdast paths); responses are remapped before reinsert. [`SegmentBatchTranslator`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/llm/segment-batch.translator.ts) owns the recovery below. [`TranslationLlmClient.callLanguageModelSegmentBatch`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/llm/translation-llm.client.ts) sends one request, retries transport errors and validates the JSON.
 
 **In-batch recovery (before fallback):**
 
 1. **Drop-only partial responses:** follow-up calls request only missing segment ids (up to 3 rounds).
-2. **Completion truncation or id mismatch on multi-item batches:** split the batch in half and retry.
-3. **Persistent batch failure:** retry each segment individually.
+2. **Quote-cut translations:** a translation that looks cut at a straight double quote is requested once more, then kept.
+3. **Unusable output on multi-item batches** (truncation, invalid JSON, schema failure, rewritten ids): split the batch in half and retry.
+4. **Persistent batch failure:** retry each segment individually, unless the error is run-fatal (no credit, key limit, daily free-model quota, 401).
 
 **Legacy fallback** (`translateMarkdownBodyLegacy`): used when remark reports parse warnings or segment batch translation throws after recovery. On this path only, optional `MASK_VERBATIM_LARGE_FENCES` may replace very large fences with HTML comment placeholders before the LLM ([`markdown-verbatim-fences.util.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/utils/markdown-verbatim-fences.util.ts)); prose inside those fences is not translated while masked. Oversized bodies use `ChunksManager` and the `CHUNKS` budget in [`chunking.constants.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/chunking/chunking.constants.ts).
 
-**Logs (`LOG_LEVEL=debug`):** `Segment translation metrics` (segment count, translatable char ratio), `LLM segment batch call successful` (batch size, token usage, `partialFollowUpRounds`), and fallback lines `Segment extraction unsafe` or `Segment batch translation failed; falling back to full-body translation`.
+**Logs (`LOG_LEVEL=debug`):** `Segment translation metrics` (segment count, translatable char ratio), `LLM segment batch call successful` (batch size, `partialFollowUpRounds`), `LLM segment batch sub-call successful` (token usage per call), and fallback lines `Segment extraction unsafe` or `Segment batch translation failed; falling back to full-body translation`.
 
 **Post-translation guards** run on the assembled file after mechanical repairs regardless of path. Blocking guards (`contentRatio`, `nonEmptyContent`) still prevent opening a PR; advisory guards ship as `reviewerNotices` in the PR body. See [Codebase: Post-translation validation](Codebase#translator-service).
 
@@ -545,6 +571,7 @@ flowchart TD
 
 - **Per file:** On failure after the commit, `cleanupFailedTranslation` deletes the translation branch unless it has an open PR; the result is stored with `error` set; processing continues with the next file unless the circuit breaker trips.
 - **Circuit breaker:** After `MAX_CONSECUTIVE_FAILURES` consecutive failures, `processFile` throws and `run()` fails. Files process serially within a batch, so later batches do not run.
+- **Run-fatal LLM errors:** When a file fails with an error `isRunFatalLlmError` matches (no credit, key limit, daily free-model quota, 401), the batch manager records the file as failed, then rethrows the original error so `run()` fails at once and the step summary names the cause.
 - **Workflow-level:** `RunnerService.run()` wraps the body in `try`/`catch`, logs `Translation workflow failed`, then **rethrows** so `main` can exit with code `1`.
 
 ### Empty discovery (no files to translate)

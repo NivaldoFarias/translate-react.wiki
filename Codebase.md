@@ -199,8 +199,7 @@ Public methods delegate to the appropriate internal class. `github.content.ts` i
 [`TranslatorService`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/translator.service.ts) coordinates translation. Supporting code lives alongside it:
 
 - [`translation-file.ts`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/translation-file.ts) — file entity
-- [`pipeline/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/pipeline) — single-pass translate → assemble → validate (`TranslationPipelineManager`)
-- [`llm/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/llm) — prompts, [`TranslationLlmClient`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/llm/translation-llm.client.ts) (OpenAI + retries)
+- [`llm/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/llm) — prompts, [`TranslationLlmClient`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/llm/translation-llm.client.ts) (OpenAI + retries), [`SegmentBatchTranslator`](https://github.com/NivaldoFarias/translate-react/blob/main/src/app/services/translator/llm/segment-batch.translator.ts) (segment batch recovery)
 - [`validation/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/validation) — post-translation guards
 - [`postprocess/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/postprocess) — shared mechanical repairs (`applyMechanicalTranslationRepairs` in `translation-output-cleanup.ts`) and chunk reassembly
 - [`chunking/`](https://github.com/NivaldoFarias/translate-react/tree/main/src/app/services/translator/chunking) — token limits and markdown splitting
